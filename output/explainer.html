@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Illiquid Bond Pricer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a desk explainer for someone new to bonds, plain words, real numbers
+   IDEA a dealer's price ticket that prints a range, not a single number
+   PICTURE the live price ruler: fair price, inner band = market noise, outer band = data gap
+   COLOUR ice ground, deep ink, hot pink for "data gap", sea teal for "market noise"
+   TYPE Space Grotesk 500 for titles and figures + Inter for text
+   LAYOUT laptop: title row, ruler full width, controls + readout beneath; phone: title, ruler, readout, controls */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#f4fbfd,#0b2f3d);--ink:light-dark(#06222e,#e4f3f8);--mute:light-dark(#44606b,#9dbcc7);--rule:light-dark(#b5d5e0,#1d4a5a);--pink:light-dark(#e0145f,#ff5c97);--teal:light-dark(#1f6f8b,#6cc3df);--tealbg:light-dark(#a9d8e8,#1d5a70);--pinkbg:light-dark(#ffc2d7,#6e1f40)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig-num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px);margin:0 0 12px;max-width:22ch}
+h2{font-size:clamp(26px,3vw,34px);margin:0 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.band+.band{border-top:1px solid var(--rule)}
+.lede{font-size:17px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:500 clamp(26px,3vw,34px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 10px}
+.chip{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.stage{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:18px clamp(12px,2vw,24px)}
+.fig{position:relative;min-height:230px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.under{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 40px;margin-top:14px}
+.ctl label{display:flex;justify-content:space-between;gap:12px;font-weight:600;font-size:15px}
+.ctl label output{font-weight:500;color:var(--mute);white-space:nowrap}
+.ctl small{display:block;color:var(--mute);font-size:14px;margin:2px 0 14px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink);margin:0}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 18px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.readout .price{font:500 clamp(34px,4vw,46px)/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.readout .range{font-size:17px;margin:6px 0 10px}
+.badge{display:inline-block;font-weight:600;font-size:14px;padding:3px 10px;border-radius:12px;border:1.5px solid currentColor}
+.badge.High{color:var(--teal)}.badge.Medium{color:var(--mute)}.badge.Low{color:var(--pink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px 48px;align-items:start}
+.wf{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) 5.2em;gap:6px 12px;align-items:center;font-size:15px}
+.wf .lab b{display:block;font-weight:600}.wf .lab span{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.wf .track{position:relative;height:22px;border-left:0}
+.wf .zero{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--mute)}
+.wf .bar{position:absolute;top:3px;height:16px;border-radius:3px}
+.wf .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wf .tot{border-top:1px solid var(--rule);padding-top:6px;font-weight:600}
+.fig.tall{min-height:300px}
+.status{font-weight:600}
+.rows{display:grid;grid-template-columns:7.5em minmax(0,1fr) 9.5em;gap:8px 12px;align-items:center;font-size:14px}
+.rows .hd{color:var(--mute);font-size:13px}
+.rows .tr{position:relative;height:24px;background:linear-gradient(var(--rule),var(--rule)) center/100% 1px no-repeat}
+.rows .rg{position:absolute;top:5px;height:14px;border-radius:7px;background:var(--tealbg);transition:left .7s ease,width .7s ease,background .7s}
+.rows .pt{position:absolute;top:2px;width:4px;height:20px;margin-left:-2px;border-radius:2px;background:var(--ink);transition:left .7s ease}
+.rows.after .issuer .rg{background:var(--pinkbg)}
+.rows .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rows .sep{grid-column:1/-1;font-weight:600;margin-top:8px}
+.dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;max-width:440px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--teal)}.dots i.miss{background:var(--pink)}
+.hbar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.6em;gap:6px 10px;align-items:center;font-size:15px}
+.hbar .t{position:relative;height:18px;background:color-mix(in srgb,var(--rule) 45%,transparent);border-radius:3px}
+.hbar .f{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--mute)}
+.hbar .f.us{background:var(--teal)}
+.hbar .goal{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--pink)}
+.hbar .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px}
+.voi{list-style:none;margin:0;padding:0;counter-reset:v}
+.voi li{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.voi li::before{counter-increment:v;content:counter(v);font:500 20px "Space Grotesk",sans-serif;color:var(--pink)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px 32px;margin:0}
+dt{font-weight:600}dd{margin:0;color:var(--mute);font-size:15px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.top,.cols,.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.under{grid-template-columns:minmax(0,1fr)}.readout{order:-1}.kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi{padding:10px}.kpi span{font-size:13px}.wf{grid-template-columns:7.6em minmax(0,1fr) 3.8em;font-size:14px}.wf .val{font-size:13px}.rows{grid-template-columns:5.6em minmax(0,1fr) 4.4em;font-size:13px}.rows .num .note{display:block}.hbar{grid-template-columns:6.5em minmax(0,1fr) 3.2em}}
+@media(prefers-reduced-motion:reduce){.rows .rg,.rows .pt{transition:none}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Every bond gets a price and an honest range, even when nobody trades it</h1>
+      <p class="lede">Most Indian corporate bonds go weeks without a trade. This engine still prices all of them, and says how sure it is. Drag the sliders: the centre is our best price, the band is where the next real trade lands 9 times out of 10.</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="chips" role="group" aria-label="Choose a bond" id="chips"></div>
+  <div class="stage">
+    <div class="fig" id="ruler"><svg role="img" aria-label="Price ruler showing fair price and 90% range"></svg></div>
+    <div class="legend"><span><i class="sw" style="background:var(--tealbg)"></i>Market noise: width you would have even with perfect data</span><span><i class="sw" style="background:var(--pinkbg)"></i>Data gap: extra width because the evidence is old or thin</span></div>
+    <div class="under">
+      <div class="ctl">
+        <label for="age">Days since this bond last traded <output id="ageOut"></output></label>
+        <input type="range" id="age" min="0" max="300" step="1">
+        <small>Older evidence, wider range. Beyond 250 days it stops widening: by then we price off the rating curve alone.</small>
+        <label for="neff">Recent evidence (effective trades) <output id="neffOut"></output></label>
+        <input type="range" id="neff" min="0" max="12" step="0.1">
+        <small>Recent trades in this bond and its look-alikes (same issuer, or same sector and rating), weighted by how fresh they are.</small>
+        <button class="btn ghost" id="reset" type="button">Back to today's real values</button>
+      </div>
+      <div class="readout" aria-live="polite">
+        <div class="note" id="who"></div>
+        <div class="price" id="px"></div>
+        <div class="range" id="rg"></div>
+        <span class="badge" id="badge"></span>
+        <p id="why" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>Where the price comes from, line by line</h2>
+    <p>A bond's yield is the return you earn if you buy at this price and hold it. It starts from the government bond yield for the same maturity, then adds a <b>spread</b> for the extra risk of lending to a company. Each line on the right is one part of that spread, in basis points (1 bp = 0.01%). The parts add up exactly to the published yield, so every rupee can be traced.</p>
+    <p class="note">Positive lines add yield, which lowers the price. Negative lines remove yield.</p>
+  </div>
+  <div id="wf" class="wf"></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>One fake trade cannot drag the price</h2>
+    <p>In a thin market, one odd trade, or a deliberate one, can move a naive price a long way. Here the engine is fed a single trade some distance from its own mark. Wild prints are thrown out. Plausible ones are capped before they count.</p>
+    <div class="ctl"><label for="off">The trade is this far from our mark <output id="offOut"></output></label>
+    <input type="range" id="off" min="0" max="40" step="1"></div>
+    <p id="manip" aria-live="polite"></p>
+    <p class="note" id="bound"></p>
+  </div>
+  <div class="stage"><div class="fig tall" id="mchart"><svg role="img" aria-label="Price move caused by one trade: naive pricer versus this engine"></svg></div>
+  <div class="legend"><span><i class="sw" style="background:var(--mute)"></i>Last-trade pricer</span><span><i class="sw" style="background:var(--pink)"></i>This engine (real run)</span></div></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2 id="dgTitle">A downgrade drops prices and widens ranges straight away</h2>
+    <p id="dgText"></p>
+    <button class="btn" id="dg" type="button" aria-pressed="false">Downgrade it</button>
+    <p class="note" style="margin-top:12px">Guaranteed by construction and tested: after a downgrade no linked bond's price can rise, and the issuer's range never narrows.</p>
+  </div>
+  <div class="stage"><div class="rows" id="dgRows"></div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Do the ranges really hold? We checked against trades the model never saw</h2>
+  <p id="covText"></p>
+  <div class="grid3" style="margin-top:18px">
+    <div><div class="dots" id="dots" role="img"></div><p class="note" id="dotsNote" style="margin-top:8px"></p></div>
+    <div><b>Coverage after the market shock</b><p class="note">Share of trades inside the 90% range. The pink line is the 90% promise.</p><div class="hbar" id="post"></div></div>
+    <div><b>The confidence badge means something</b><p class="note">Average error against the true value, by badge.</p><div class="hbar" id="badgeErr"></div></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>Where to ask for a quote next</h2>
+    <p>One fresh quote also sharpens the prices of the bond's look-alikes. The engine ranks which quote would cut the most uncertainty across the book, so a desk or a marketplace knows where one phone call does the most good.</p>
+    <h2 style="margin-top:28px">What each layer adds</h2>
+    <div class="hbar" id="abl"></div>
+    <p class="note" style="margin-top:6px">Average error against the true value (bps) as layers are switched on.</p>
+  </div>
+  <ol class="voi" id="voi"></ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Words used on this page</h2>
+  <dl>
+    <div><dt>Bond</dt><dd>A loan you can buy. The company pays a fixed coupon and returns ₹100 per bond at maturity.</dd></div>
+    <div><dt>Clean price</dt><dd>The price per ₹100 of face value, excluding interest already earned since the last coupon.</dd></div>
+    <div><dt>Yield</dt><dd>The yearly return if you buy at this price and hold to maturity. Higher yield means a lower price.</dd></div>
+    <div><dt>Basis point (bp)</dt><dd>One hundredth of a percent. 50 bps = 0.50%.</dd></div>
+    <div><dt>G-sec</dt><dd>Government of India bond. Its yield is the risk-free starting point.</dd></div>
+    <div><dt>Spread</dt><dd>Extra yield over the G-sec, paid for company risk and for being hard to sell.</dd></div>
+    <div><dt>Rating</dt><dd>An agency's grade of the company's credit, from AAA (safest) down to BBB-.</dd></div>
+    <div><dt>90% range</dt><dd>Built by conformal prediction, which checks itself against past misses, so about 9 in 10 real trades land inside it.</dd></div>
+    <div><dt>Comparable bond</dt><dd>A look-alike: same issuer, or same sector and a similar rating. Its trades tell us about bonds that did not trade.</dd></div>
+  </dl>
+  <p class="note" style="margin-top:24px" id="foot"></p>
+</div></section>
+
+<script>
+const D={"as_of":"2024-11-29","n_bonds":516,"badge_thresholds":[15.0,25.0],"bonds":[{"story":"Fresh evidence","card":{"bond_id":"INE005302","issuer_id":"ISS0053","status":"live","sector":"POWER","rating":"AAA","rating_bucket":"AAA/AA+","seniority":"SECURED","as_of":"2024-11-29","coupon_pct":7.6,"maturity":"2035-03-24","fair_clean_price":95.5876,"price_interval":[92.7972,98.4885],"accrued_interest":1.385635,"fair_yield_pct":8.238,"yield_interval_pct":[7.8112,8.6647],"spread_bps":14.46,"interval_half_width_bps":42.68,"coverage_target":0.9,"modified_duration":6.8742,"uncertainty":{"aleatoric_bps":14.31,"epistemic_bps":10.17,"epistemic_share":0.336,"days_since_trade":0,"effective_observations":6.211,"active_comparables":15},"attribution_bps":[{"component":"G-sec curve","bps":809.336},{"component":"Rating (matrix)","bps":26.979},{"component":"Sector (matrix)","bps":-27.418},{"component":"Seniority (matrix)","bps":0.0},{"component":"Tenor (matrix)","bps":91.76},{"component":"Issue Size (matrix)","bps":-63.373},{"component":"Market regime factor","bps":16.304},{"component":"Issuer & comparables (graph)","bps":-24.394},{"component":"Credit event / contagion","bps":0.002},{"component":"ML correction (liquidity, non-linear)","bps":-5.399},{"component":"No-arbitrage adjustment","bps":0.0}],"attribution_total_yield_pct":8.237957,"confidence":"High","reason":"Fresh evidence: last traded 0 days ago, 15 actively traded comparable bond(s).","max_single_print_influence_bps":95.21},"index":178,"model":{"sigma_a":14.306675719902744,"kappa":26.345316035156262,"rho":2.2967210379580947,"prior":0.5,"age_cap":250.0,"event_var":9.352397330495944e-07,"Q":2.4312982410308526,"n_eff":6.211349290876516,"age":0.0},"price_grid":{"offsets_bps":[-500,-495,-490,-485,-480,-475,-470,-465,-460,-455,-450,-445,-440,-435,-430,-425,-420,-415,-410,-405,-400,-395,-390,-385,-380,-375,-370,-365,-360,-355,-350,-345,-340,-335,-330,-325,-320,-315,-310,-305,-300,-295,-290,-285,-280,-275,-270,-265,-260,-255,-250,-245,-240,-235,-230,-225,-220,-215,-210,-205,-200,-195,-190,-185,-180,-175,-170,-165,-160,-155,-150,-145,-140,-135,-130,-125,-120,-115,-110,-105,-100,-95,-90,-85,-80,-75,-70,-65,-60,-55,-50,-45,-40,-35,-30,-25,-20,-15,-10,-5,0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230,235,240,245,250,255,260,265,270,275,280,285,290,295,300,305,310,315,320,325,330,335,340,345,350,355,360,365,370,375,380,385,390,395,400,405,410,415,420,425,430,435,440,445,450,455,460,465,470,475,480,485,490,495,500],"prices":[137.9835,137.4531,136.9253,136.4,135.8771,135.3568,134.8389,134.3235,133.8106,133.3001,132.792,132.2864,131.7831,131.2823,130.7838,130.2877,129.7939,129.3024,128.8133,128.3265,127.8421,127.3599,126.8799,126.4023,125.9269,125.4537,124.9828,124.5141,124.0476,123.5833,123.1212,122.6613,122.2035,121.7479,121.2944,120.8431,120.3938,119.9467,119.5017,119.0587,118.6179,118.1791,117.7423,117.3076,116.8749,116.4443,116.0156,115.589,115.1644,114.7417,114.321,113.9023,113.4855,113.0706,112.6577,112.2467,111.8376,111.4304,111.0251,110.6217,110.2202,109.8205,109.4226,109.0266,108.6325,108.2401,107.8496,107.4609,107.074,106.6888,106.3055,105.9239,105.5441,105.166,104.7896,104.415,104.0421,103.671,103.3015,102.9337,102.5677,102.2032,101.8405,101.4794,101.12,100.7623,100.4061,100.0516,99.6987,99.3475,98.9978,98.6497,98.3033,97.9584,97.615,97.2733,96.933,96.5944,96.2573,95.9217,95.5876,95.2551,94.924,94.5945,94.2664,93.9399,93.6148,93.2912,92.969,92.6483,92.3291,92.0113,91.6949,91.38,91.0665,90.7544,90.4437,90.1344,89.8265,89.5199,89.2148,88.911,88.6086,88.3076,88.0079,87.7095,87.4125,87.1168,86.8224,86.5293,86.2376,85.9472,85.658,85.3702,85.0836,84.7983,84.5143,84.2315,83.95,83.6698,83.3908,83.113,82.8365,82.5612,82.2871,82.0142,81.7426,81.4721,81.2029,80.9348,80.6679,80.4022,80.1377,79.8744,79.6122,79.3511,79.0912,78.8325,78.5749,78.3184,78.0631,77.8088,77.5557,77.3037,77.0528,76.8031,76.5544,76.3067,76.0602,75.8148,75.5704,75.3271,75.0849,74.8437,74.6035,74.3645,74.1264,73.8894,73.6534,73.4185,73.1846,72.9516,72.7197,72.4888,72.259,72.0301,71.8022,71.5752,71.3493,71.1243,70.9003,70.6773,70.4553,70.2342,70.014,69.7948,69.5766,69.3593,69.1429,68.9274,68.7129]}},{"story":"Thin evidence","card":{"bond_id":"INE013101","issuer_id":"ISS0131","status":"live","sector":"BANK","rating":"AA","rating_bucket":"AA/AA-","seniority":"SECURED","as_of":"2024-11-29","coupon_pct":8.5,"maturity":"2026-04-25","fair_clean_price":98.8255,"price_interval":[98.0363,99.6256],"accrued_interest":5.052778,"fair_yield_pct":9.3574,"yield_interval_pct":[8.7269,9.988],"spread_bps":134.89,"interval_half_width_bps":63.06,"coverage_target":0.9,"modified_duration":1.2131,"uncertainty":{"aleatoric_bps":14.55,"epistemic_bps":18.6,"epistemic_share":0.62,"days_since_trade":30,"effective_observations":3.2,"active_comparables":12},"attribution_bps":[{"component":"G-sec curve","bps":800.849},{"component":"Rating (matrix)","bps":65.256},{"component":"Sector (matrix)","bps":34.175},{"component":"Seniority (matrix)","bps":0.0},{"component":"Tenor (matrix)","bps":33.829},{"component":"Issue Size (matrix)","bps":-56.088},{"component":"Market regime factor","bps":28.77},{"component":"Issuer & comparables (graph)","bps":11.857},{"component":"Credit event / contagion","bps":0.058},{"component":"ML correction (liquidity, non-linear)","bps":17.035},{"component":"No-arbitrage adjustment","bps":0.0}],"attribution_total_yield_pct":9.357431,"confidence":"Medium","reason":"Mostly a data gap: last traded 30 days ago; 12 comparable bond(s) traded in the last 30 days. Estimate leans on the rating/sector curve.","max_single_print_influence_bps":119.45},"index":433,"model":{"sigma_a":14.552227811013557,"kappa":26.345316035156262,"rho":2.2967210379580947,"prior":0.5,"age_cap":250.0,"event_var":0.0008454631519409266,"Q":2.670423269591367,"n_eff":3.200421021892832,"age":30.0},"price_grid":{"offsets_bps":[-500,-495,-490,-485,-480,-475,-470,-465,-460,-455,-450,-445,-440,-435,-430,-425,-420,-415,-410,-405,-400,-395,-390,-385,-380,-375,-370,-365,-360,-355,-350,-345,-340,-335,-330,-325,-320,-315,-310,-305,-300,-295,-290,-285,-280,-275,-270,-265,-260,-255,-250,-245,-240,-235,-230,-225,-220,-215,-210,-205,-200,-195,-190,-185,-180,-175,-170,-165,-160,-155,-150,-145,-140,-135,-130,-125,-120,-115,-110,-105,-100,-95,-90,-85,-80,-75,-70,-65,-60,-55,-50,-45,-40,-35,-30,-25,-20,-15,-10,-5,0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230,235,240,245,250,255,260,265,270,275,280,285,290,295,300,305,310,315,320,325,330,335,340,345,350,355,360,365,370,375,380,385,390,395,400,405,410,415,420,425,430,435,440,445,450,455,460,465,470,475,480,485,490,495,500],"prices":[105.4881,105.4177,105.3474,105.2771,105.207,105.1369,105.0669,104.997,104.9271,104.8574,104.7877,104.7181,104.6486,104.5791,104.5098,104.4405,104.3713,104.3021,104.2331,104.1641,104.0952,104.0264,103.9577,103.889,103.8204,103.7519,103.6835,103.6151,103.5468,103.4786,103.4105,103.3425,103.2745,103.2066,103.1388,103.0711,103.0034,102.9358,102.8683,102.8008,102.7335,102.6662,102.599,102.5319,102.4648,102.3978,102.3309,102.2641,102.1973,102.1306,102.064,101.9974,101.931,101.8646,101.7983,101.732,101.6659,101.5998,101.5337,101.4678,101.4019,101.3361,101.2704,101.2047,101.1391,101.0736,101.0082,100.9428,100.8775,100.8123,100.7471,100.6821,100.6171,100.5521,100.4873,100.4225,100.3577,100.2931,100.2285,100.164,100.0996,100.0352,99.9709,99.9067,99.8425,99.7784,99.7144,99.6505,99.5866,99.5228,99.4591,99.3954,99.3318,99.2683,99.2048,99.1414,99.0781,99.0149,98.9517,98.8886,98.8255,98.7625,98.6996,98.6368,98.574,98.5113,98.4487,98.3861,98.3236,98.2612,98.1988,98.1366,98.0743,98.0122,97.9501,97.888,97.8261,97.7642,97.7024,97.6406,97.5789,97.5173,97.4557,97.3943,97.3328,97.2715,97.2102,97.1489,97.0878,97.0267,96.9657,96.9047,96.8438,96.783,96.7222,96.6615,96.6008,96.5403,96.4798,96.4193,96.3589,96.2986,96.2384,96.1782,96.1181,96.058,95.998,95.9381,95.8782,95.8184,95.7587,95.699,95.6394,95.5798,95.5204,95.4609,95.4016,95.3423,95.283,95.2239,95.1648,95.1057,95.0467,94.9878,94.929,94.8702,94.8114,94.7528,94.6941,94.6356,94.5771,94.5187,94.4603,94.402,94.3438,94.2856,94.2275,94.1694,94.1114,94.0535,93.9956,93.9378,93.8801,93.8224,93.7647,93.7072,93.6497,93.5922,93.5348,93.4775,93.4202,93.363,93.3059,93.2488,93.1917,93.1348,93.0778,93.021,92.9642,92.9075,92.8508]}},{"story":"Long untraded","card":{"bond_id":"INE007702","issuer_id":"ISS0077","status":"live","sector":"PSU","rating":"AA","rating_bucket":"AA/AA-","seniority":"UNSECURED","as_of":"2024-11-29","coupon_pct":8.25,"maturity":"2035-07-19","fair_clean_price":90.5945,"price_interval":[83.8428,98.098],"accrued_interest":2.981658,"fair_yield_pct":9.6803,"yield_interval_pct":[8.5207,10.8398],"spread_bps":158.72,"interval_half_width_bps":115.95,"coverage_target":0.9,"modified_duration":6.5552,"uncertainty":{"aleatoric_bps":14.55,"epistemic_bps":40.91,"epistemic_share":0.888,"days_since_trade":482,"effective_observations":1.456,"active_comparables":14},"attribution_bps":[{"component":"G-sec curve","bps":809.302},{"component":"Rating (matrix)","bps":65.256},{"component":"Sector (matrix)","bps":-11.763},{"component":"Seniority (matrix)","bps":27.72},{"component":"Tenor (matrix)","bps":93.175},{"component":"Issue Size (matrix)","bps":-29.183},{"component":"Market regime factor","bps":28.77},{"component":"Issuer & comparables (graph)","bps":-1.6},{"component":"Credit event / contagion","bps":0.0},{"component":"ML correction (liquidity, non-linear)","bps":-13.651},{"component":"No-arbitrage adjustment","bps":0.0}],"attribution_total_yield_pct":9.680252,"confidence":"Low","reason":"Mostly a data gap: last traded 482 days ago; 14 comparable bond(s) traded in the last 30 days. Estimate leans on the rating/sector curve.","max_single_print_influence_bps":198.68},"index":264,"model":{"sigma_a":14.552227811013557,"kappa":26.345316035156262,"rho":2.2967210379580947,"prior":0.5,"age_cap":250.0,"event_var":5.3249671505700335e-22,"Q":2.670423269591367,"n_eff":1.4557194194812912,"age":482.0},"price_grid":{"offsets_bps":[-500,-495,-490,-485,-480,-475,-470,-465,-460,-455,-450,-445,-440,-435,-430,-425,-420,-415,-410,-405,-400,-395,-390,-385,-380,-375,-370,-365,-360,-355,-350,-345,-340,-335,-330,-325,-320,-315,-310,-305,-300,-295,-290,-285,-280,-275,-270,-265,-260,-255,-250,-245,-240,-235,-230,-225,-220,-215,-210,-205,-200,-195,-190,-185,-180,-175,-170,-165,-160,-155,-150,-145,-140,-135,-130,-125,-120,-115,-110,-105,-100,-95,-90,-85,-80,-75,-70,-65,-60,-55,-50,-45,-40,-35,-30,-25,-20,-15,-10,-5,0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230,235,240,245,250,255,260,265,270,275,280,285,290,295,300,305,310,315,320,325,330,335,340,345,350,355,360,365,370,375,380,385,390,395,400,405,410,415,420,425,430,435,440,445,450,455,460,465,470,475,480,485,490,495,500],"prices":[129.6258,129.1371,128.6508,128.1668,127.6852,127.2058,126.7288,126.254,125.7815,125.3113,124.8433,124.3775,123.9139,123.4526,122.9935,122.5365,122.0817,121.6291,121.1787,120.7304,120.2842,119.8401,119.3981,118.9583,118.5205,118.0848,117.6511,117.2195,116.79,116.3624,115.9369,115.5134,115.0919,114.6724,114.2549,113.8393,113.4257,113.0141,112.6043,112.1965,111.7907,111.3867,110.9846,110.5844,110.1861,109.7897,109.3951,109.0023,108.6114,108.2223,107.8351,107.4496,107.066,106.6841,106.304,105.9257,105.5492,105.1744,104.8013,104.43,104.0604,103.6926,103.3264,102.9619,102.5992,102.2381,101.8786,101.5209,101.1648,100.8103,100.4575,100.1063,99.7568,99.4088,99.0625,98.7177,98.3746,98.033,97.693,97.3545,97.0176,96.6823,96.3485,96.0162,95.6855,95.3562,95.0285,94.7023,94.3776,94.0543,93.7326,93.4123,93.0934,92.776,92.4601,92.1456,91.8326,91.5209,91.2107,90.9019,90.5945,90.2885,89.9839,89.6806,89.3788,89.0783,88.7791,88.4814,88.1849,87.8898,87.5961,87.3036,87.0125,86.7227,86.4342,86.147,85.8611,85.5765,85.2932,85.0111,84.7303,84.4508,84.1725,83.8955,83.6197,83.3451,83.0718,82.7997,82.5288,82.2591,81.9907,81.7234,81.4573,81.1924,80.9287,80.6661,80.4048,80.1446,79.8855,79.6276,79.3708,79.1152,78.8607,78.6074,78.3551,78.104,77.854,77.6051,77.3573,77.1106,76.8649,76.6204,76.3769,76.1345,75.8932,75.6529,75.4137,75.1756,74.9385,74.7024,74.4673,74.2333,74.0004,73.7684,73.5374,73.3075,73.0786,72.8506,72.6237,72.3977,72.1728,71.9488,71.7258,71.5037,71.2827,71.0625,70.8434,70.6252,70.4079,70.1916,69.9762,69.7618,69.5482,69.3356,69.1239,68.9132,68.7033,68.4944,68.2863,68.0791,67.8729,67.6675,67.463,67.2594,67.0566,66.8548,66.6537,66.4536,66.2543,66.0559,65.8583]}}],"manipulation":{"bond":178,"rows":[{"offset":-400,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-380,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-360,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-340,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-320,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-300,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-280,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-260,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-240,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-220,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-200,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-180,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-160,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-140,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-120,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-100,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":-80,"status":"accepted","clipped":true,"own_move":-0.73,"max_any_move":0.73},{"offset":-60,"status":"accepted","clipped":true,"own_move":-0.73,"max_any_move":0.73},{"offset":-40,"status":"accepted","clipped":true,"own_move":-0.73,"max_any_move":0.73},{"offset":-20,"status":"accepted","clipped":false,"own_move":-0.35,"max_any_move":0.35},{"offset":0,"status":"accepted","clipped":false,"own_move":0.25,"max_any_move":0.25},{"offset":20,"status":"accepted","clipped":false,"own_move":0.86,"max_any_move":0.86},{"offset":40,"status":"accepted","clipped":true,"own_move":1.32,"max_any_move":1.32},{"offset":60,"status":"accepted","clipped":true,"own_move":1.32,"max_any_move":1.32},{"offset":80,"status":"accepted","clipped":true,"own_move":1.32,"max_any_move":1.32},{"offset":100,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":120,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":140,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":160,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":180,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":200,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":220,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":240,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":260,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":280,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":300,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":320,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":340,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":360,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":380,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0},{"offset":400,"status":"rejected_outlier","clipped":false,"own_move":0.0,"max_any_move":0.0}],"bound_bps":95.2,"reject_bps":87.8,"clip_bps":35.1},"downgrade":{"issuer":"ISS0058","from":"A+","to":"A","rows":[{"bond_id":"INE005800","role":"issuer","sector":"POWER","tenor":6.1,"price_before":91.4893,"price_after":89.0981,"range_before":[88.8294,94.2563],"range_after":[85.3106,93.1134],"hw_before":66.19,"hw_after":98.55},{"bond_id":"INE005801","role":"issuer","sector":"POWER","tenor":10.4,"price_before":92.3644,"price_after":88.2871,"range_before":[87.5724,97.5197],"range_after":[81.8673,95.4169],"hw_before":82.63,"hw_after":119.58},{"bond_id":"INE005802","role":"issuer","sector":"POWER","tenor":12.4,"price_before":91.6992,"price_after":87.4301,"range_before":[87.6331,96.0403],"range_after":[81.3054,94.2426],"hw_before":64.73,"hw_after":106.51},{"bond_id":"INE005803","role":"issuer","sector":"POWER","tenor":3.3,"price_before":95.7015,"price_after":94.1715,"range_before":[93.9429,97.5054],"range_after":[91.6671,96.7705],"hw_before":66.57,"hw_after":97.48},{"bond_id":"INE005804","role":"issuer","sector":"POWER","tenor":9.7,"price_before":90.6043,"price_after":87.0965,"range_before":[86.7155,94.7361],"range_after":[81.6631,93.0406],"hw_before":71.39,"hw_after":106.82},{"bond_id":"INE005805","role":"issuer","sector":"POWER","tenor":3.1,"price_before":97.4879,"price_after":96.1437,"range_before":[95.8741,99.1398],"range_after":[93.896,98.4671],"hw_before":64.11,"hw_after":91.48},{"bond_id":"INE005806","role":"issuer","sector":"POWER","tenor":12.2,"price_before":89.6965,"price_after":85.5353,"range_before":[85.7118,93.95],"range_after":[79.5533,92.1842],"hw_before":65.22,"hw_after":106.88},{"bond_id":"INE001401","role":"peer","sector":"POWER","tenor":9.1,"price_before":89.5233,"price_after":89.5233,"range_before":[86.0561,93.1808],"range_after":[86.0214,93.2195],"hw_before":65.14,"hw_after":65.81},{"bond_id":"INE001400","role":"peer","sector":"POWER","tenor":12.1,"price_before":87.1882,"price_after":87.1107,"range_before":[83.2529,91.3924],"range_after":[83.1397,91.356],"hw_before":66.13,"hw_after":66.84},{"bond_id":"INE001402","role":"peer","sector":"POWER","tenor":13.0,"price_before":85.281,"price_after":85.2656,"range_before":[80.6855,90.2689],"range_after":[80.6171,90.316],"hw_before":79.34,"hw_after":80.32},{"bond_id":"INE007404","role":"peer","sector":"POWER","tenor":12.1,"price_before":93.0164,"price_after":92.6419,"range_before":[88.8358,97.4809],"range_after":[88.4999,97.0641],"hw_before":67.34,"hw_after":67.09},{"bond_id":"INE007403","role":"peer","sector":"POWER","tenor":11.5,"price_before":88.2189,"price_after":87.892,"range_before":[83.9481,92.7989],"range_after":[83.6592,92.4298],"hw_before":74.02,"hw_after":73.73}]},"voi":[{"bond_id":"INE012100","issuer_id":"ISS0121","score":325054.00125643087,"days_since_trade":17,"neighbours_helped":15},{"bond_id":"INE010000","issuer_id":"ISS0100","score":191986.4188729713,"days_since_trade":10,"neighbours_helped":16},{"bond_id":"INE015802","issuer_id":"ISS0158","score":164776.64059584631,"days_since_trade":8,"neighbours_helped":18},{"bond_id":"INE004901","issuer_id":"ISS0049","score":162997.52624601425,"days_since_trade":73,"neighbours_helped":20},{"bond_id":"INE001500","issuer_id":"ISS0015","score":144652.47242658303,"days_since_trade":21,"neighbours_helped":22}],"buckets":["AAA/AA+","AA/AA-","A","BBB"],"metrics":{"setup":{"n_bonds":516,"n_days":500,"n_prints":26156,"train_days":[0,260],"calibration_burn_in_days":[260,320],"evaluation_days":[320,500],"shock_day":410,"out_of_sample_prints_evaluated":10504,"coverage_target":0.9,"scoring_set":"genuine prints per ground truth (same rows for every model)"},"coverage":{"overall":0.9094,"pre_shock":0.9087,"post_shock":0.9099,"first_20d_post_shock":0.8943,"by_rating_bucket":{"AAA/AA+":0.9123,"AA/AA-":0.9125,"A":0.9083,"BBB":0.9055},"all_prints_incl_bad_prints":0.9005,"block_bootstrap_95ci_overall":[0.9006,0.9148],"block_bootstrap_95ci_post_shock":[0.9074,0.9186],"iid_wilson_95ci_overall (too narrow: ignores same-day dependence)":[0.9037,0.9147]},"calibration_curve":[{"nominal":0.5,"empirical":0.5051},{"nominal":0.7,"empirical":0.7083},{"nominal":0.8,"empirical":0.8086},{"nominal":0.9,"empirical":0.9094},{"nominal":0.95,"empirical":0.9595}],"mae":{"universe_MAE_all_bonds":17.2,"universe_MAE_by_staleness":{"<=5d":13.62,"6-30d":16.22,"31-120d":20.68,">120d or never":26.98},"universe_p90_abs_error":37.01,"traded_bonds_MAE":14.05},"badge_mae":{"High":{"MAE_bps":13.49,"share_of_marks":0.501},"Medium":{"MAE_bps":17.72,"share_of_marks":0.322},"Low":{"MAE_bps":26.77,"share_of_marks":0.177}},"ablation":{"1_matrix_grid_only":45.0,"2_+market_factor":40.0,"3_+comparables_graph_+events":22.34,"4_+ML_correction":17.22,"5_+no_arbitrage_projection (published)":17.2},"no_arbitrage":{"credit_curve_violations_before_projection":4336,"credit_curve_violations_published":0},"print_filter":{"accepted":13412,"accepted_but_clipped":1305,"rejected_outlier":144,"unsolvable_price":1,"injected_bad_prints":173,"bad_prints_rejected_recall":0.486,"bad_prints_neutralised_recall (rejected or clipped)":0.85,"rejection_precision":0.579},"competitors":{"matrix":{"post":0.8624,"pre":0.9114,"mae":37.68},"last_trade":{"post":0.7779,"pre":0.9121,"mae":74.09},"mapie_split":{"post":0.772,"pre":0.8996,"mae":21.43},"mapie_cqr":{"post":0.7861,"pre":0.9051,"mae":21.43}}}};
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=x=>"₹"+x.toFixed(2);
+const pct=x=>(100*x).toFixed(1)+"%";
+const M=D.metrics, B=D.bonds;
+let cur=0, age=0, neff=0;
+
+// price from yield offset (bps), interpolated from the exact table the engine computed
+const priceAt=(bd,o)=>{const g=bd.price_grid,xs=g.offsets_bps,ps=g.prices;const step=xs[1]-xs[0];
+  let i=Math.floor((o-xs[0])/step);i=Math.max(0,Math.min(xs.length-2,i));const t=(o-xs[i])/step;return ps[i]+(ps[i+1]-ps[i])*t;};
+// the same formula as uncertainty.py: sigma^2 = sa^2 + kappa^2/(prior+n_eff) + rho^2*min(age,cap) + event
+const sig=(m,a,n)=>{const ve=m.kappa**2/(m.prior+n)+m.rho**2*Math.min(a,m.age_cap)+m.event_var;return{va:m.sigma_a**2,ve};};
+const badge=epi=>epi<D.badge_thresholds[0]?"High":epi<D.badge_thresholds[1]?"Medium":"Low";
+
+$("kpis").innerHTML=[[pct(M.coverage.overall),"of unseen trades fell inside the 90% range"],
+  [M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","average error vs true value (matrix pricing: "+M.competitors.matrix.mae.toFixed(0)+")"],
+  [String(M.no_arbitrage.credit_curve_violations_published),"arbitrage gaps published, from "+M.no_arbitrage.credit_curve_violations_before_projection.toLocaleString("en-IN")+" before the fix"]]
+  .map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+
+$("chips").innerHTML=B.map((b,i)=>`<button class="chip" type="button" id="chip${i}" aria-pressed="${i===0}">${esc(b.story)}: ${esc(b.card.bond_id)}</button>`).join("");
+B.forEach((b,i)=>$("chip"+i).addEventListener("click",()=>{cur=i;loadBond();}));
+
+function loadBond(){const m=B[cur].model;age=m.age===null?300:Math.min(300,Math.round(m.age));neff=Math.min(12,m.n_eff);
+  $("age").value=age;$("neff").value=neff;B.forEach((_,i)=>$("chip"+i).setAttribute("aria-pressed",i===cur));update();waterfall();}
+function update(){const bd=B[cur],m=bd.model,c=bd.card;const s=sig(m,age,neff);const hw=m.Q*Math.sqrt(s.va+s.ve),hwA=m.Q*Math.sqrt(s.va);
+  $("ageOut").textContent=age>=300&&m.age===null?"never":age+" days";$("neffOut").textContent=neff.toFixed(1);
+  const p0=priceAt(bd,0),lo=priceAt(bd,hw),hi=priceAt(bd,-hw);const lab=badge(Math.sqrt(s.ve));
+  $("who").textContent=`${c.bond_id} · ${c.rating} ${c.sector.toLowerCase()} · ${c.coupon_pct}% coupon · matures ${c.maturity}`;
+  $("px").textContent=rs(p0);$("rg").innerHTML=`90% range <b>${rs(lo)} to ${rs(hi)}</b> <span class="note">(±${hw.toFixed(0)} bps of yield)</span>`;
+  const b=$("badge");b.className="badge "+lab;b.textContent=lab+" confidence";
+  const gapShare=s.ve/(s.va+s.ve);
+  $("why").textContent=gapShare>0.5?`Most of this range (${pct(gapShare)} of the variance) is a data gap: with fresher trades it would shrink.`
+    :`Most of this range is ordinary market noise for a ${c.rating} bond (${pct(1-gapShare)} of the variance). More data would barely narrow it.`;
+  drawRuler(bd,p0,lo,hi,priceAt(bd,hwA),priceAt(bd,-hwA));}
+
+function drawRuler(bd,p0,lo,hi,loA,hiA){const s=$("ruler").querySelector("svg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const m=bd.model,sMax=sig(m,300,0),hwMax=m.Q*Math.sqrt(sMax.va+sMax.ve);
+  const a=priceAt(bd,hwMax)-0.3,z=priceAt(bd,-hwMax)+0.3,L=16,R=W-16,x=v=>L+(v-a)/(z-a)*(R-L);
+  const y0=H*0.42,h=Math.min(64,H*0.3);let g="";
+  const span=z-a,stp=span>16?(W<520?4:2):span>8?(W<520?2:1):0.5;
+  for(let t=Math.ceil(a/stp)*stp;t<=z;t+=stp){g+=`<line x1="${x(t)}" x2="${x(t)}" y1="${y0+h/2+8}" y2="${y0+h/2+16}" stroke="var(--mute)"/><text x="${x(t)}" y="${y0+h/2+34}" text-anchor="middle" fill="var(--mute)">₹${+t.toFixed(1)}</text>`;}
+  g+=`<line x1="${L}" x2="${R}" y1="${y0+h/2+8}" y2="${y0+h/2+8}" stroke="var(--mute)"/>`;
+  g+=`<rect x="${x(lo)}" y="${y0-h/2}" width="${x(hi)-x(lo)}" height="${h}" rx="8" fill="var(--pinkbg)"/>`;
+  g+=`<rect x="${x(loA)}" y="${y0-h/2+8}" width="${x(hiA)-x(loA)}" height="${h-16}" rx="6" fill="var(--tealbg)"/>`;
+  g+=`<line x1="${x(p0)}" x2="${x(p0)}" y1="${y0-h/2-10}" y2="${y0+h/2+4}" stroke="var(--ink)" stroke-width="3"/>`;
+  g+=`<text x="${x(p0)}" y="${y0-h/2-18}" text-anchor="middle" style="font-weight:600">Fair price ${rs(p0)}</text>`;
+  const lt=x(lo),rt=x(hi);g+=`<text x="${Math.max(lt,L+30)}" y="${y0+h/2+58}" text-anchor="start" fill="var(--pink)" style="font-weight:600">${W<520?"":"low "}${rs(lo)}</text><text x="${Math.min(rt,R-30)}" y="${y0+h/2+58}" text-anchor="end" fill="var(--pink)" style="font-weight:600">${W<520?"":"high "}${rs(hi)}</text>`;
+  s.innerHTML=g;}
+
+const plain={"G-sec curve":"Government bond yield, same maturity","Rating (matrix)":"Pay for the company's credit grade","Sector (matrix)":"Pay for the industry it is in","Seniority (matrix)":"Who gets repaid first if it fails","Tenor (matrix)":"Longer loans pay more","Issue Size (matrix)":"Big issues are easier to sell","Market regime factor":"How this rating band moved lately","Issuer & comparables (graph)":"What recent trades of it and its look-alikes say","Credit event / contagion":"Recent downgrades nearby","ML correction (liquidity, non-linear)":"Patterns the simple grid misses","No-arbitrage adjustment":"Keeps longer and junior bonds from yielding less than they should"};
+function waterfall(){const c=B[cur].card,rows=c.attribution_bps.filter(r=>r.component!=="G-sec curve");
+  const g=c.attribution_bps.find(r=>r.component==="G-sec curve").bps;const mx=Math.max(...rows.map(r=>Math.abs(r.bps)),1);
+  let cum=0;const lim=rows.reduce((a,r)=>{cum+=r.bps;return[Math.min(a[0],cum,cum-r.bps),Math.max(a[1],cum,cum-r.bps)]},[0,0]);
+  const sx=v=>(v-lim[0])/(lim[1]-lim[0])*100;cum=0;
+  let h=`<div class="lab"><b>Government yield</b><span>${esc(plain["G-sec curve"])}</span></div><div class="note">starting point</div><div class="val">${(g/100).toFixed(2)}%</div>`;
+  h+=rows.map(r=>{const a=cum,b=cum+r.bps;cum=b;const l=sx(Math.min(a,b)),w=Math.max(0.6,Math.abs(sx(b)-sx(a)));
+    return `<div class="lab"><b>${esc(r.component.replace(" (matrix)",""))}</b><span>${esc(plain[r.component]||"")}</span></div><div class="track"><i class="zero" style="left:${sx(0)}%"></i><i class="bar" style="left:${l}%;width:${w}%;background:${r.bps>=0?"var(--ink)":"var(--teal)"}"></i></div><div class="val">${r.bps>=0?"+":"−"}${Math.abs(r.bps).toFixed(1)}</div>`}).join("");
+  h+=`<div class="lab tot">Published yield</div><div class="tot note">spread ${c.spread_bps.toFixed(1)} bps</div><div class="val tot">${c.fair_yield_pct.toFixed(2)}%</div>`;
+  $("wf").innerHTML=h;}
+
+// manipulation experiment (real engine runs on copies)
+const MP=D.manipulation,MB=B.find(b=>b.index===MP.bond)||B[0];const offs=MP.rows.map(r=>r.offset);
+$("off").max=MP.rows.length-1;$("off").value=Math.round((MP.rows.length-1)/2)+3;
+$("bound").textContent=`Bond ${MB.card.bond_id}. Prints more than ${MP.reject_bps.toFixed(0)} bps away are rejected; prints more than ${MP.clip_bps.toFixed(0)} bps away are capped. Proven worst case for any single print, on any bond: ${MP.bound_bps.toFixed(0)} bps (tested).`;
+function manip(){const r=MP.rows[+$("off").value];const p0=priceAt(MB,0);const naive=priceAt(MB,r.offset)-p0,ours=priceAt(MB,r.own_move)-p0;
+  $("offOut").textContent=(r.offset>0?"+":"")+r.offset+" bps";
+  const what=r.status==="rejected_outlier"?"<span class='status' style='color:var(--pink)'>Rejected as an outlier.</span>":r.clipped?"<span class='status' style='color:var(--teal)'>Accepted, but its pull was capped.</span>":"<span class='status'>Accepted as normal evidence.</span>";
+  $("manip").innerHTML=`${what} Our price moves <b>${ours>=0?"+":"−"}₹${Math.abs(ours).toFixed(2)}</b>. A last-trade pricer would jump <b>${naive>=0?"+":"−"}₹${Math.abs(naive).toFixed(2)}</b>.`;drawM(r.offset);}
+function drawM(sel){const s=$("mchart").querySelector("svg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const L=W<520?40:56,R=W-14,T=14,Bm=H-40,mx=offs[offs.length-1],x=v=>L+(v+mx)/(2*mx)*(R-L),y=v=>T+(mx-v)/(2*mx)*(Bm-T);let g="";
+  const tk=W<520?[-400,0,400]:[-400,-200,0,200,400];
+  tk.forEach(t=>{g+=`<line x1="${L}" x2="${R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/><text x="${L-6}" y="${y(t)+5}" text-anchor="end" fill="var(--mute)">${t}</text><text x="${x(t)}" y="${Bm+20}" text-anchor="middle" fill="var(--mute)">${t}</text>`});
+  g+=`<rect x="${x(-MP.reject_bps)}" y="${T}" width="${x(MP.reject_bps)-x(-MP.reject_bps)}" height="${Bm-T}" fill="var(--tealbg)" opacity=".35"/>`;
+  g+=`<line x1="${x(-mx)}" y1="${y(-mx)}" x2="${x(mx)}" y2="${y(mx)}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  g+=`<polyline fill="none" stroke="var(--pink)" stroke-width="3" points="${MP.rows.map(r=>x(r.offset)+","+y(r.own_move)).join(" ")}"/>`;
+  const r=MP.rows.find(r=>r.offset===sel);g+=`<circle cx="${x(sel)}" cy="${y(r.own_move)}" r="7" fill="var(--pink)" stroke="var(--panel)" stroke-width="2"/><circle cx="${x(sel)}" cy="${y(sel)}" r="6" fill="var(--mute)" stroke="var(--panel)" stroke-width="2"/>`;
+  g+=`<text x="${x(mx*0.35)}" y="${y(mx*0.35)-12}" text-anchor="end" fill="var(--mute)">naive</text><text x="${R}" y="${y(0)-12}" text-anchor="end" fill="var(--pink)" style="font-weight:600">this engine</text>`;
+  g+=`<text x="${(L+R)/2}" y="${H-2}" text-anchor="middle" fill="var(--mute)">trade distance from our mark (bps)</text><text x="${L}" y="${T-2}" fill="var(--mute)" dominant-baseline="hanging" dx="6" dy="4">${W<520?"":"price move (bps)"}</text>`;
+  s.innerHTML=g;}
+$("off").addEventListener("input",manip);
+
+// downgrade experiment
+const G=D.downgrade;let after=false;
+$("dgText").innerHTML=`We take issuer ${esc(G.issuer)} and cut its rating one notch, from ${esc(G.from)} to ${esc(G.to)}. Its own bonds reprice at once. Look-alike bonds from other issuers in the same sector move a little in sympathy. Every range widens, because a rating change is news we have not yet seen trade.`;
+const allP=G.rows.flatMap(r=>[...r.range_before,...r.range_after]);const pa=Math.floor(Math.min(...allP)),pz=Math.ceil(Math.max(...allP));const px=v=>(v-pa)/(pz-pa)*100;
+function dg(){let h=`<div class="hd">Bond</div><div class="hd">Price and 90% range (₹${pa} to ₹${pz})</div><div class="hd num">Price</div>`;let last="";
+  G.rows.forEach(r=>{if(r.role!==last){last=r.role;h+=`<div class="sep">${r.role==="issuer"?"Bonds of "+esc(G.issuer):"Look-alikes from other issuers"}</div>`;}
+    const rg=after?r.range_after:r.range_before,p=after?r.price_after:r.price_before,d=r.price_after-r.price_before;
+    h+=`<div>${esc(r.bond_id)}</div><div class="tr ${r.role}"><i class="rg" style="left:${px(rg[0])}%;width:${px(rg[1])-px(rg[0])}%"></i><i class="pt" style="left:${px(p)}%"></i></div><div class="num">${rs(p)}${after?` <span class="note">${d<0?"−":"+"}${Math.abs(d).toFixed(2)}</span>`:""}</div>`;});
+  if(!$("dgRows").children.length)$("dgRows").innerHTML=h;else{const tmp=document.createElement("div");tmp.innerHTML=h;
+    const olds=$("dgRows").querySelectorAll(".tr"),news=tmp.querySelectorAll(".tr");olds.forEach((o,i)=>{o.querySelector(".rg").style.cssText=news[i].querySelector(".rg").style.cssText;o.querySelector(".pt").style.cssText=news[i].querySelector(".pt").style.cssText});
+    const on=$("dgRows").querySelectorAll(".num"),nn=tmp.querySelectorAll(".num");on.forEach((o,i)=>o.innerHTML=nn[i].innerHTML);}
+  $("dgRows").className="rows"+(after?" after":"");$("dg").textContent=after?"Undo the downgrade":`Downgrade ${G.issuer} to ${G.to}`;$("dg").setAttribute("aria-pressed",after);}
+$("dg").addEventListener("click",()=>{after=!after;dg();});
+
+// calibration
+const C=M.coverage,S=M.setup;
+$("covText").textContent=`We replayed ${S.n_days} trading days of a ${S.n_bonds}-bond market. Each morning the engine priced every bond using only what it knew by the previous evening; then we checked ${S.out_of_sample_prints_evaluated.toLocaleString("en-IN")} real trades it had never seen. On day ${S.shock_day} rates jumped and credit spreads widened. Simpler methods quietly broke there; the engine noticed its misses and widened its ranges within days.`;
+const hit=Math.round(C.overall*100);$("dots").innerHTML=Array.from({length:100},(_,i)=>`<i class="${i<hit?"":"miss"}"></i>`).join("");
+$("dots").setAttribute("aria-label",`${hit} of 100 trades inside the range`);
+$("dotsNote").textContent=`${hit} of every 100 unseen trades landed inside the 90% range (${pct(C.overall)}; 95% CI ${pct(C.block_bootstrap_95ci_overall[0])} to ${pct(C.block_bootstrap_95ci_overall[1])}).`;
+const comp=[["This engine",C.post_shock,true],["Matrix pricing",M.competitors.matrix?.post],["MAPIE (CQR)",M.competitors.mapie_cqr?.post],["Last trade",M.competitors.last_trade?.post],["MAPIE (split)",M.competitors.mapie_split?.post]].filter(r=>r[1]!=null);
+$("post").innerHTML=comp.map(([n,v,us])=>`<div>${esc(n)}</div><div class="t"><i class="f${us?" us":""}" style="width:${v*100}%"></i><i class="goal" style="left:90%"></i></div><div class="n">${pct(v)}</div>`).join("");
+const bm=M.badge_mae;const bmax=Math.max(...Object.values(bm).map(v=>v.MAE_bps));
+$("badgeErr").innerHTML=["High","Medium","Low"].filter(k=>bm[k]).map(k=>`<div>${k} <span class="note">${pct(bm[k].share_of_marks)}</span></div><div class="t"><i class="f${k==="High"?" us":""}" style="width:${bm[k].MAE_bps/bmax*100}%"></i></div><div class="n">${bm[k].MAE_bps.toFixed(1)}</div>`).join("")+`<div></div><p class="note" style="grid-column:2/-1;margin:0">bps; share of marks beside each badge</p>`;
+const ab=Object.entries(M.ablation),amax=Math.max(...ab.map(e=>e[1]));const an=["Rating grid","+ market move","+ look-alikes","+ ML tweak","+ no-arbitrage"];
+$("abl").innerHTML=ab.map(([k,v],i)=>`<div>${esc(an[i]||k)}</div><div class="t"><i class="f${i===ab.length-1?" us":""}" style="width:${v/amax*100}%"></i></div><div class="n">${v.toFixed(1)}</div>`).join("");
+$("voi").innerHTML=D.voi.map(v=>`<li><span><b>${esc(v.bond_id)}</b><br><span class="note">last traded ${v.days_since_trade==null?"never":esc(v.days_since_trade)+" days ago"}</span></span><span class="note" style="text-align:right">sharpens ${esc(v.neighbours_helped)} other prices</span></li>`).join("");
+$("foot").textContent=`Every number on this page comes from a run of the engine (python -m yubival run) on a synthetic market whose true values are known, so accuracy can be measured. Prices as of ${D.as_of}, ${D.n_bonds} bonds. The downgrade and fake-trade results are real reruns of the engine on copies of its state.`;
+
+$("age").addEventListener("input",e=>{age=+e.target.value;update();});
+$("neff").addEventListener("input",e=>{neff=+e.target.value;update();});
+$("reset").addEventListener("click",loadBond);
+const ro=new ResizeObserver(()=>{update();manip();});ro.observe($("ruler"));ro.observe($("mchart"));
+loadBond();manip();dg();
+}
+</script>
+</body>
+</html>

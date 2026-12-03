@@ -1,0 +1,92 @@
+{
+  "markets": [
+    {
+      "seed": 11,
+      "rate_shock_bps": 60.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.9084,
+      "coverage_post_shock": 0.9069,
+      "engine_MAE_truth": 15.54,
+      "mapie_MAE_truth": 22.32,
+      "matrix_MAE_truth": 38.05,
+      "mapie_cqr_coverage_post_shock": 0.7928,
+      "engine_interval_score": 154.46,
+      "mapie_cqr_interval_score": 185.91,
+      "arb_violations_published": 0
+    },
+    {
+      "seed": 101,
+      "rate_shock_bps": 60.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.9094,
+      "coverage_post_shock": 0.9099,
+      "engine_MAE_truth": 17.09,
+      "mapie_MAE_truth": 22.11,
+      "matrix_MAE_truth": 39.14,
+      "mapie_cqr_coverage_post_shock": 0.7865,
+      "engine_interval_score": 149.11,
+      "mapie_cqr_interval_score": 178.21,
+      "arb_violations_published": 0
+    },
+    {
+      "seed": 23,
+      "rate_shock_bps": 120.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.9063,
+      "coverage_post_shock": 0.9063,
+      "engine_MAE_truth": 16.84,
+      "mapie_MAE_truth": 23.8,
+      "matrix_MAE_truth": 40.95,
+      "mapie_cqr_coverage_post_shock": 0.7589,
+      "engine_interval_score": 375.62,
+      "mapie_cqr_interval_score": 208.84,
+      "arb_violations_published": 0
+    },
+    {
+      "seed": 42,
+      "rate_shock_bps": 60.0,
+      "liquidity_scale": 0.5,
+      "off_market_rate": 0.02,
+      "coverage": 0.9127,
+      "coverage_post_shock": 0.9095,
+      "engine_MAE_truth": 18.94,
+      "mapie_MAE_truth": 24.66,
+      "matrix_MAE_truth": 40.29,
+      "mapie_cqr_coverage_post_shock": 0.8094,
+      "engine_interval_score": 158.52,
+      "mapie_cqr_interval_score": 196.5,
+      "arb_violations_published": 0
+    },
+    {
+      "seed": 77,
+      "rate_shock_bps": -80.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.9092,
+      "coverage_post_shock": 0.9072,
+      "engine_MAE_truth": 15.27,
+      "mapie_MAE_truth": 21.91,
+      "matrix_MAE_truth": 36.87,
+      "mapie_cqr_coverage_post_shock": 0.773,
+      "engine_interval_score": 154.29,
+      "mapie_cqr_interval_score": 185.04,
+      "arb_violations_published": 0
+    }
+  ],
+  "summary": {
+    "markets": 5,
+    "engine_beats_mapie_on_accuracy": 5,
+    "sign_test_p_one_sided": 0.03125,
+    "coverage_range": [
+      0.9063,
+      0.9127
+    ],
+    "post_shock_coverage_range": [
+      0.9063,
+      0.9099
+    ]
+  }
+}
