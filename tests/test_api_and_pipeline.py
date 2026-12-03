@@ -1,0 +1,51 @@
+"""HTTP API behaviour and a small end-to-end pipeline run."""
+import json
+
+from fastapi.testclient import TestClient
+
+from yubival.api import create_app
+from yubival.pipeline import run
+from yubival.simulate import SimConfig
+
+
+def test_api_endpoints(engine):
+    c = TestClient(create_app(engine))
+    assert c.get("/health").json()["status"] == "ok"
+    bid = engine.md.bonds[0].bond_id
+    v = c.get(f"/bonds/{bid}").json()
+    assert v["price_interval"][0] <= v["fair_clean_price"] <= v["price_interval"][1]
+    assert "confidence" in c.get(f"/bonds/{bid}/card").text
+    assert c.get("/bonds/NOPE").status_code == 404
+    assert len(c.get("/voi?top=5").json()) == 5
+    r = c.post("/trades", json={"trade_id": "API-1", "bond_id": bid, "clean_price": v["fair_clean_price"]}).json()
+    assert r["status"] == "accepted"
+    assert c.post("/trades", json={"trade_id": "API-1", "bond_id": bid, "clean_price": 100}).json()["status"] == "duplicate"
+    assert c.post("/trades", json={"trade_id": "API-2", "bond_id": bid, "clean_price": -1}).status_code == 422
+    assert c.post("/rating-actions", json={"issuer_id": engine.md.issuers[0], "rating": "ZZZ"}).status_code == 422
+
+
+def test_pipeline_end_to_end_small(tmp_path):
+    M = run(tmp_path / "data", tmp_path / "out", sim=SimConfig(seed=5, n_issuers=40, n_days=260),
+            bench=False, compare=False)
+    assert (tmp_path / "out" / "report.html").stat().st_size > 10_000
+    assert json.loads((tmp_path / "out" / "metrics.json").read_text())["no_arbitrage"]["credit_curve_violations_published"] == 0
+    assert 0.8 < M["coverage"]["overall"] < 1.0
+    page = (tmp_path / "out" / "explainer.html").read_text()
+    assert "/*__DATA__*/" not in page and "</script>" in page
+    client = TestClient(create_app(tmp_path / "out" / "engine.pkl"))
+    assert "honest range" in client.get("/").text  # the API serves the explainer at /
+
+
+def test_explainer_experiments_respect_the_engine_guarantees(engine):
+    from yubival.explainer import explainer_data
+    D = explainer_data(engine, {})
+    m = D["manipulation"]
+    assert all(abs(r["max_any_move"]) <= m["bound_bps"] + 1e-9 for r in m["rows"])  # proven influence cap
+    assert all(r["own_move"] == 0 for r in m["rows"] if r["status"] == "rejected_outlier")
+    for r in D["downgrade"]["rows"]:  # downgrade never raises a linked price, never narrows the issuer's range
+        assert r["price_after"] <= r["price_before"] + 1e-9
+        if r["role"] == "issuer":
+            assert r["hw_after"] >= r["hw_before"] - 1e-9
+    for b in D["bonds"]:  # the page's price table is centred on the published price
+        g = b["price_grid"]
+        assert abs(g["prices"][g["offsets_bps"].index(0)] - b["card"]["fair_clean_price"]) < 1e-3
