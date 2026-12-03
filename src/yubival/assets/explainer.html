@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Illiquid Bond Pricer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a desk explainer for someone new to bonds, plain words, real numbers
+   IDEA a dealer's price ticket that prints a range, not a single number
+   PICTURE the live price ruler: fair price, inner band = market noise, outer band = data gap
+   COLOUR ice ground, deep ink, hot pink for "data gap", sea teal for "market noise"
+   TYPE Space Grotesk 500 for titles and figures + Inter for text
+   LAYOUT laptop: title row, ruler full width, controls + readout beneath; phone: title, ruler, readout, controls */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#f4fbfd,#0b2f3d);--ink:light-dark(#06222e,#e4f3f8);--mute:light-dark(#44606b,#9dbcc7);--rule:light-dark(#b5d5e0,#1d4a5a);--pink:light-dark(#e0145f,#ff5c97);--teal:light-dark(#1f6f8b,#6cc3df);--tealbg:light-dark(#a9d8e8,#1d5a70);--pinkbg:light-dark(#ffc2d7,#6e1f40)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig-num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px);margin:0 0 12px;max-width:22ch}
+h2{font-size:clamp(26px,3vw,34px);margin:0 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.band+.band{border-top:1px solid var(--rule)}
+.lede{font-size:17px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:500 clamp(26px,3vw,34px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 10px}
+.chip{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.stage{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:18px clamp(12px,2vw,24px)}
+.fig{position:relative;min-height:230px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.under{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 40px;margin-top:14px}
+.ctl label{display:flex;justify-content:space-between;gap:12px;font-weight:600;font-size:15px}
+.ctl label output{font-weight:500;color:var(--mute);white-space:nowrap}
+.ctl small{display:block;color:var(--mute);font-size:14px;margin:2px 0 14px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink);margin:0}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 18px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.readout .price{font:500 clamp(34px,4vw,46px)/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.readout .range{font-size:17px;margin:6px 0 10px}
+.badge{display:inline-block;font-weight:600;font-size:14px;padding:3px 10px;border-radius:12px;border:1.5px solid currentColor}
+.badge.High{color:var(--teal)}.badge.Medium{color:var(--mute)}.badge.Low{color:var(--pink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px 48px;align-items:start}
+.wf{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) 5.2em;gap:6px 12px;align-items:center;font-size:15px}
+.wf .lab b{display:block;font-weight:600}.wf .lab span{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.wf .track{position:relative;height:22px;border-left:0}
+.wf .zero{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--mute)}
+.wf .bar{position:absolute;top:3px;height:16px;border-radius:3px}
+.wf .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wf .tot{border-top:1px solid var(--rule);padding-top:6px;font-weight:600}
+.fig.tall{min-height:300px}
+.status{font-weight:600}
+.rows{display:grid;grid-template-columns:7.5em minmax(0,1fr) 9.5em;gap:8px 12px;align-items:center;font-size:14px}
+.rows .hd{color:var(--mute);font-size:13px}
+.rows .tr{position:relative;height:24px;background:linear-gradient(var(--rule),var(--rule)) center/100% 1px no-repeat}
+.rows .rg{position:absolute;top:5px;height:14px;border-radius:7px;background:var(--tealbg);transition:left .7s ease,width .7s ease,background .7s}
+.rows .pt{position:absolute;top:2px;width:4px;height:20px;margin-left:-2px;border-radius:2px;background:var(--ink);transition:left .7s ease}
+.rows.after .issuer .rg{background:var(--pinkbg)}
+.rows .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rows .sep{grid-column:1/-1;font-weight:600;margin-top:8px}
+.dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;max-width:440px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--teal)}.dots i.miss{background:var(--pink)}
+.hbar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.6em;gap:6px 10px;align-items:center;font-size:15px}
+.hbar .t{position:relative;height:18px;background:color-mix(in srgb,var(--rule) 45%,transparent);border-radius:3px}
+.hbar .f{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--mute)}
+.hbar .f.us{background:var(--teal)}
+.hbar .goal{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--pink)}
+.hbar .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px}
+.voi{list-style:none;margin:0;padding:0;counter-reset:v}
+.voi li{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.voi li::before{counter-increment:v;content:counter(v);font:500 20px "Space Grotesk",sans-serif;color:var(--pink)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px 32px;margin:0}
+dt{font-weight:600}dd{margin:0;color:var(--mute);font-size:15px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.top,.cols,.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.under{grid-template-columns:minmax(0,1fr)}.readout{order:-1}.kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi{padding:10px}.kpi span{font-size:13px}.wf{grid-template-columns:7.6em minmax(0,1fr) 3.8em;font-size:14px}.wf .val{font-size:13px}.rows{grid-template-columns:5.6em minmax(0,1fr) 4.4em;font-size:13px}.rows .num .note{display:block}.hbar{grid-template-columns:6.5em minmax(0,1fr) 3.2em}}
+@media(prefers-reduced-motion:reduce){.rows .rg,.rows .pt{transition:none}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Every bond gets a price and an honest range, even when nobody trades it</h1>
+      <p class="lede">Most Indian corporate bonds go weeks without a trade. This engine still prices all of them, and says how sure it is. Drag the sliders: the centre is our best price, the band is where the next real trade lands 9 times out of 10.</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="chips" role="group" aria-label="Choose a bond" id="chips"></div>
+  <div class="stage">
+    <div class="fig" id="ruler"><svg role="img" aria-label="Price ruler showing fair price and 90% range"></svg></div>
+    <div class="legend"><span><i class="sw" style="background:var(--tealbg)"></i>Market noise: width you would have even with perfect data</span><span><i class="sw" style="background:var(--pinkbg)"></i>Data gap: extra width because the evidence is old or thin</span></div>
+    <div class="under">
+      <div class="ctl">
+        <label for="age">Days since this bond last traded <output id="ageOut"></output></label>
+        <input type="range" id="age" min="0" max="300" step="1">
+        <small>Older evidence, wider range. Beyond 250 days it stops widening: by then we price off the rating curve alone.</small>
+        <label for="neff">Recent evidence (effective trades) <output id="neffOut"></output></label>
+        <input type="range" id="neff" min="0" max="12" step="0.1">
+        <small>Recent trades in this bond and its look-alikes (same issuer, or same sector and rating), weighted by how fresh they are.</small>
+        <button class="btn ghost" id="reset" type="button">Back to today's real values</button>
+      </div>
+      <div class="readout" aria-live="polite">
+        <div class="note" id="who"></div>
+        <div class="price" id="px"></div>
+        <div class="range" id="rg"></div>
+        <span class="badge" id="badge"></span>
+        <p id="why" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>Where the price comes from, line by line</h2>
+    <p>A bond's yield is the return you earn if you buy at this price and hold it. It starts from the government bond yield for the same maturity, then adds a <b>spread</b> for the extra risk of lending to a company. Each line on the right is one part of that spread, in basis points (1 bp = 0.01%). The parts add up exactly to the published yield, so every rupee can be traced.</p>
+    <p class="note">Positive lines add yield, which lowers the price. Negative lines remove yield.</p>
+  </div>
+  <div id="wf" class="wf"></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>One fake trade cannot drag the price</h2>
+    <p>In a thin market, one odd trade, or a deliberate one, can move a naive price a long way. Here the engine is fed a single trade some distance from its own mark. Wild prints are thrown out. Plausible ones are capped before they count.</p>
+    <div class="ctl"><label for="off">The trade is this far from our mark <output id="offOut"></output></label>
+    <input type="range" id="off" min="0" max="40" step="1"></div>
+    <p id="manip" aria-live="polite"></p>
+    <p class="note" id="bound"></p>
+  </div>
+  <div class="stage"><div class="fig tall" id="mchart"><svg role="img" aria-label="Price move caused by one trade: naive pricer versus this engine"></svg></div>
+  <div class="legend"><span><i class="sw" style="background:var(--mute)"></i>Last-trade pricer</span><span><i class="sw" style="background:var(--pink)"></i>This engine (real run)</span></div></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2 id="dgTitle">A downgrade drops prices and widens ranges straight away</h2>
+    <p id="dgText"></p>
+    <button class="btn" id="dg" type="button" aria-pressed="false">Downgrade it</button>
+    <p class="note" style="margin-top:12px">Guaranteed by construction and tested: after a downgrade no linked bond's price can rise, and the issuer's range never narrows.</p>
+  </div>
+  <div class="stage"><div class="rows" id="dgRows"></div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Do the ranges really hold? We checked against trades the model never saw</h2>
+  <p id="covText"></p>
+  <div class="grid3" style="margin-top:18px">
+    <div><div class="dots" id="dots" role="img"></div><p class="note" id="dotsNote" style="margin-top:8px"></p></div>
+    <div><b>Coverage after the market shock</b><p class="note">Share of trades inside the 90% range. The pink line is the 90% promise.</p><div class="hbar" id="post"></div></div>
+    <div><b>The confidence badge means something</b><p class="note">Average error against the true value, by badge.</p><div class="hbar" id="badgeErr"></div></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>Where to ask for a quote next</h2>
+    <p>One fresh quote also sharpens the prices of the bond's look-alikes. The engine ranks which quote would cut the most uncertainty across the book, so a desk or a marketplace knows where one phone call does the most good.</p>
+    <h2 style="margin-top:28px">What each layer adds</h2>
+    <div class="hbar" id="abl"></div>
+    <p class="note" style="margin-top:6px">Average error against the true value (bps) as layers are switched on.</p>
+  </div>
+  <ol class="voi" id="voi"></ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Words used on this page</h2>
+  <dl>
+    <div><dt>Bond</dt><dd>A loan you can buy. The company pays a fixed coupon and returns ₹100 per bond at maturity.</dd></div>
+    <div><dt>Clean price</dt><dd>The price per ₹100 of face value, excluding interest already earned since the last coupon.</dd></div>
+    <div><dt>Yield</dt><dd>The yearly return if you buy at this price and hold to maturity. Higher yield means a lower price.</dd></div>
+    <div><dt>Basis point (bp)</dt><dd>One hundredth of a percent. 50 bps = 0.50%.</dd></div>
+    <div><dt>G-sec</dt><dd>Government of India bond. Its yield is the risk-free starting point.</dd></div>
+    <div><dt>Spread</dt><dd>Extra yield over the G-sec, paid for company risk and for being hard to sell.</dd></div>
+    <div><dt>Rating</dt><dd>An agency's grade of the company's credit, from AAA (safest) down to BBB-.</dd></div>
+    <div><dt>90% range</dt><dd>Built by conformal prediction, which checks itself against past misses, so about 9 in 10 real trades land inside it.</dd></div>
+    <div><dt>Comparable bond</dt><dd>A look-alike: same issuer, or same sector and a similar rating. Its trades tell us about bonds that did not trade.</dd></div>
+  </dl>
+  <p class="note" style="margin-top:24px" id="foot"></p>
+</div></section>
+
+<script>
+const D=/*__DATA__*/null;
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=x=>"₹"+x.toFixed(2);
+const pct=x=>(100*x).toFixed(1)+"%";
+const M=D.metrics, B=D.bonds;
+let cur=0, age=0, neff=0;
+
+// price from yield offset (bps), interpolated from the exact table the engine computed
+const priceAt=(bd,o)=>{const g=bd.price_grid,xs=g.offsets_bps,ps=g.prices;const step=xs[1]-xs[0];
+  let i=Math.floor((o-xs[0])/step);i=Math.max(0,Math.min(xs.length-2,i));const t=(o-xs[i])/step;return ps[i]+(ps[i+1]-ps[i])*t;};
+// the same formula as uncertainty.py: sigma^2 = sa^2 + kappa^2/(prior+n_eff) + rho^2*min(age,cap) + event
+const sig=(m,a,n)=>{const ve=m.kappa**2/(m.prior+n)+m.rho**2*Math.min(a,m.age_cap)+m.event_var;return{va:m.sigma_a**2,ve};};
+const badge=epi=>epi<D.badge_thresholds[0]?"High":epi<D.badge_thresholds[1]?"Medium":"Low";
+
+$("kpis").innerHTML=[[pct(M.coverage.overall),"of unseen trades fell inside the 90% range"],
+  [M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","average error vs true value (matrix pricing: "+M.competitors.matrix.mae.toFixed(0)+")"],
+  [String(M.no_arbitrage.credit_curve_violations_published),"arbitrage gaps published, from "+M.no_arbitrage.credit_curve_violations_before_projection.toLocaleString("en-IN")+" before the fix"]]
+  .map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+
+$("chips").innerHTML=B.map((b,i)=>`<button class="chip" type="button" id="chip${i}" aria-pressed="${i===0}">${esc(b.story)}: ${esc(b.card.bond_id)}</button>`).join("");
+B.forEach((b,i)=>$("chip"+i).addEventListener("click",()=>{cur=i;loadBond();}));
+
+function loadBond(){const m=B[cur].model;age=m.age===null?300:Math.min(300,Math.round(m.age));neff=Math.min(12,m.n_eff);
+  $("age").value=age;$("neff").value=neff;B.forEach((_,i)=>$("chip"+i).setAttribute("aria-pressed",i===cur));update();waterfall();}
+function update(){const bd=B[cur],m=bd.model,c=bd.card;const s=sig(m,age,neff);const hw=m.Q*Math.sqrt(s.va+s.ve),hwA=m.Q*Math.sqrt(s.va);
+  $("ageOut").textContent=age>=300&&m.age===null?"never":age+" days";$("neffOut").textContent=neff.toFixed(1);
+  const p0=priceAt(bd,0),lo=priceAt(bd,hw),hi=priceAt(bd,-hw);const lab=badge(Math.sqrt(s.ve));
+  $("who").textContent=`${c.bond_id} · ${c.rating} ${c.sector.toLowerCase()} · ${c.coupon_pct}% coupon · matures ${c.maturity}`;
+  $("px").textContent=rs(p0);$("rg").innerHTML=`90% range <b>${rs(lo)} to ${rs(hi)}</b> <span class="note">(±${hw.toFixed(0)} bps of yield)</span>`;
+  const b=$("badge");b.className="badge "+lab;b.textContent=lab+" confidence";
+  const gapShare=s.ve/(s.va+s.ve);
+  $("why").textContent=gapShare>0.5?`Most of this range (${pct(gapShare)} of the variance) is a data gap: with fresher trades it would shrink.`
+    :`Most of this range is ordinary market noise for a ${c.rating} bond (${pct(1-gapShare)} of the variance). More data would barely narrow it.`;
+  drawRuler(bd,p0,lo,hi,priceAt(bd,hwA),priceAt(bd,-hwA));}
+
+function drawRuler(bd,p0,lo,hi,loA,hiA){const s=$("ruler").querySelector("svg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const m=bd.model,sMax=sig(m,300,0),hwMax=m.Q*Math.sqrt(sMax.va+sMax.ve);
+  const a=priceAt(bd,hwMax)-0.3,z=priceAt(bd,-hwMax)+0.3,L=16,R=W-16,x=v=>L+(v-a)/(z-a)*(R-L);
+  const y0=H*0.42,h=Math.min(64,H*0.3);let g="";
+  const span=z-a,stp=span>16?(W<520?4:2):span>8?(W<520?2:1):0.5;
+  for(let t=Math.ceil(a/stp)*stp;t<=z;t+=stp){g+=`<line x1="${x(t)}" x2="${x(t)}" y1="${y0+h/2+8}" y2="${y0+h/2+16}" stroke="var(--mute)"/><text x="${x(t)}" y="${y0+h/2+34}" text-anchor="middle" fill="var(--mute)">₹${+t.toFixed(1)}</text>`;}
+  g+=`<line x1="${L}" x2="${R}" y1="${y0+h/2+8}" y2="${y0+h/2+8}" stroke="var(--mute)"/>`;
+  g+=`<rect x="${x(lo)}" y="${y0-h/2}" width="${x(hi)-x(lo)}" height="${h}" rx="8" fill="var(--pinkbg)"/>`;
+  g+=`<rect x="${x(loA)}" y="${y0-h/2+8}" width="${x(hiA)-x(loA)}" height="${h-16}" rx="6" fill="var(--tealbg)"/>`;
+  g+=`<line x1="${x(p0)}" x2="${x(p0)}" y1="${y0-h/2-10}" y2="${y0+h/2+4}" stroke="var(--ink)" stroke-width="3"/>`;
+  g+=`<text x="${x(p0)}" y="${y0-h/2-18}" text-anchor="middle" style="font-weight:600">Fair price ${rs(p0)}</text>`;
+  const lt=x(lo),rt=x(hi);g+=`<text x="${Math.max(lt,L+30)}" y="${y0+h/2+58}" text-anchor="start" fill="var(--pink)" style="font-weight:600">${W<520?"":"low "}${rs(lo)}</text><text x="${Math.min(rt,R-30)}" y="${y0+h/2+58}" text-anchor="end" fill="var(--pink)" style="font-weight:600">${W<520?"":"high "}${rs(hi)}</text>`;
+  s.innerHTML=g;}
+
+const plain={"G-sec curve":"Government bond yield, same maturity","Rating (matrix)":"Pay for the company's credit grade","Sector (matrix)":"Pay for the industry it is in","Seniority (matrix)":"Who gets repaid first if it fails","Tenor (matrix)":"Longer loans pay more","Issue Size (matrix)":"Big issues are easier to sell","Market regime factor":"How this rating band moved lately","Issuer & comparables (graph)":"What recent trades of it and its look-alikes say","Credit event / contagion":"Recent downgrades nearby","ML correction (liquidity, non-linear)":"Patterns the simple grid misses","No-arbitrage adjustment":"Keeps longer and junior bonds from yielding less than they should"};
+function waterfall(){const c=B[cur].card,rows=c.attribution_bps.filter(r=>r.component!=="G-sec curve");
+  const g=c.attribution_bps.find(r=>r.component==="G-sec curve").bps;const mx=Math.max(...rows.map(r=>Math.abs(r.bps)),1);
+  let cum=0;const lim=rows.reduce((a,r)=>{cum+=r.bps;return[Math.min(a[0],cum,cum-r.bps),Math.max(a[1],cum,cum-r.bps)]},[0,0]);
+  const sx=v=>(v-lim[0])/(lim[1]-lim[0])*100;cum=0;
+  let h=`<div class="lab"><b>Government yield</b><span>${esc(plain["G-sec curve"])}</span></div><div class="note">starting point</div><div class="val">${(g/100).toFixed(2)}%</div>`;
+  h+=rows.map(r=>{const a=cum,b=cum+r.bps;cum=b;const l=sx(Math.min(a,b)),w=Math.max(0.6,Math.abs(sx(b)-sx(a)));
+    return `<div class="lab"><b>${esc(r.component.replace(" (matrix)",""))}</b><span>${esc(plain[r.component]||"")}</span></div><div class="track"><i class="zero" style="left:${sx(0)}%"></i><i class="bar" style="left:${l}%;width:${w}%;background:${r.bps>=0?"var(--ink)":"var(--teal)"}"></i></div><div class="val">${r.bps>=0?"+":"−"}${Math.abs(r.bps).toFixed(1)}</div>`}).join("");
+  h+=`<div class="lab tot">Published yield</div><div class="tot note">spread ${c.spread_bps.toFixed(1)} bps</div><div class="val tot">${c.fair_yield_pct.toFixed(2)}%</div>`;
+  $("wf").innerHTML=h;}
+
+// manipulation experiment (real engine runs on copies)
+const MP=D.manipulation,MB=B.find(b=>b.index===MP.bond)||B[0];const offs=MP.rows.map(r=>r.offset);
+$("off").max=MP.rows.length-1;$("off").value=Math.round((MP.rows.length-1)/2)+3;
+$("bound").textContent=`Bond ${MB.card.bond_id}. Prints more than ${MP.reject_bps.toFixed(0)} bps away are rejected; prints more than ${MP.clip_bps.toFixed(0)} bps away are capped. Proven worst case for any single print, on any bond: ${MP.bound_bps.toFixed(0)} bps (tested).`;
+function manip(){const r=MP.rows[+$("off").value];const p0=priceAt(MB,0);const naive=priceAt(MB,r.offset)-p0,ours=priceAt(MB,r.own_move)-p0;
+  $("offOut").textContent=(r.offset>0?"+":"")+r.offset+" bps";
+  const what=r.status==="rejected_outlier"?"<span class='status' style='color:var(--pink)'>Rejected as an outlier.</span>":r.clipped?"<span class='status' style='color:var(--teal)'>Accepted, but its pull was capped.</span>":"<span class='status'>Accepted as normal evidence.</span>";
+  $("manip").innerHTML=`${what} Our price moves <b>${ours>=0?"+":"−"}₹${Math.abs(ours).toFixed(2)}</b>. A last-trade pricer would jump <b>${naive>=0?"+":"−"}₹${Math.abs(naive).toFixed(2)}</b>.`;drawM(r.offset);}
+function drawM(sel){const s=$("mchart").querySelector("svg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const L=W<520?40:56,R=W-14,T=14,Bm=H-40,mx=offs[offs.length-1],x=v=>L+(v+mx)/(2*mx)*(R-L),y=v=>T+(mx-v)/(2*mx)*(Bm-T);let g="";
+  const tk=W<520?[-400,0,400]:[-400,-200,0,200,400];
+  tk.forEach(t=>{g+=`<line x1="${L}" x2="${R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/><text x="${L-6}" y="${y(t)+5}" text-anchor="end" fill="var(--mute)">${t}</text><text x="${x(t)}" y="${Bm+20}" text-anchor="middle" fill="var(--mute)">${t}</text>`});
+  g+=`<rect x="${x(-MP.reject_bps)}" y="${T}" width="${x(MP.reject_bps)-x(-MP.reject_bps)}" height="${Bm-T}" fill="var(--tealbg)" opacity=".35"/>`;
+  g+=`<line x1="${x(-mx)}" y1="${y(-mx)}" x2="${x(mx)}" y2="${y(mx)}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  g+=`<polyline fill="none" stroke="var(--pink)" stroke-width="3" points="${MP.rows.map(r=>x(r.offset)+","+y(r.own_move)).join(" ")}"/>`;
+  const r=MP.rows.find(r=>r.offset===sel);g+=`<circle cx="${x(sel)}" cy="${y(r.own_move)}" r="7" fill="var(--pink)" stroke="var(--panel)" stroke-width="2"/><circle cx="${x(sel)}" cy="${y(sel)}" r="6" fill="var(--mute)" stroke="var(--panel)" stroke-width="2"/>`;
+  g+=`<text x="${x(mx*0.35)}" y="${y(mx*0.35)-12}" text-anchor="end" fill="var(--mute)">naive</text><text x="${R}" y="${y(0)-12}" text-anchor="end" fill="var(--pink)" style="font-weight:600">this engine</text>`;
+  g+=`<text x="${(L+R)/2}" y="${H-2}" text-anchor="middle" fill="var(--mute)">trade distance from our mark (bps)</text><text x="${L}" y="${T-2}" fill="var(--mute)" dominant-baseline="hanging" dx="6" dy="4">${W<520?"":"price move (bps)"}</text>`;
+  s.innerHTML=g;}
+$("off").addEventListener("input",manip);
+
+// downgrade experiment
+const G=D.downgrade;let after=false;
+$("dgText").innerHTML=`We take issuer ${esc(G.issuer)} and cut its rating one notch, from ${esc(G.from)} to ${esc(G.to)}. Its own bonds reprice at once. Look-alike bonds from other issuers in the same sector move a little in sympathy. Every range widens, because a rating change is news we have not yet seen trade.`;
+const allP=G.rows.flatMap(r=>[...r.range_before,...r.range_after]);const pa=Math.floor(Math.min(...allP)),pz=Math.ceil(Math.max(...allP));const px=v=>(v-pa)/(pz-pa)*100;
+function dg(){let h=`<div class="hd">Bond</div><div class="hd">Price and 90% range (₹${pa} to ₹${pz})</div><div class="hd num">Price</div>`;let last="";
+  G.rows.forEach(r=>{if(r.role!==last){last=r.role;h+=`<div class="sep">${r.role==="issuer"?"Bonds of "+esc(G.issuer):"Look-alikes from other issuers"}</div>`;}
+    const rg=after?r.range_after:r.range_before,p=after?r.price_after:r.price_before,d=r.price_after-r.price_before;
+    h+=`<div>${esc(r.bond_id)}</div><div class="tr ${r.role}"><i class="rg" style="left:${px(rg[0])}%;width:${px(rg[1])-px(rg[0])}%"></i><i class="pt" style="left:${px(p)}%"></i></div><div class="num">${rs(p)}${after?` <span class="note">${d<0?"−":"+"}${Math.abs(d).toFixed(2)}</span>`:""}</div>`;});
+  if(!$("dgRows").children.length)$("dgRows").innerHTML=h;else{const tmp=document.createElement("div");tmp.innerHTML=h;
+    const olds=$("dgRows").querySelectorAll(".tr"),news=tmp.querySelectorAll(".tr");olds.forEach((o,i)=>{o.querySelector(".rg").style.cssText=news[i].querySelector(".rg").style.cssText;o.querySelector(".pt").style.cssText=news[i].querySelector(".pt").style.cssText});
+    const on=$("dgRows").querySelectorAll(".num"),nn=tmp.querySelectorAll(".num");on.forEach((o,i)=>o.innerHTML=nn[i].innerHTML);}
+  $("dgRows").className="rows"+(after?" after":"");$("dg").textContent=after?"Undo the downgrade":`Downgrade ${G.issuer} to ${G.to}`;$("dg").setAttribute("aria-pressed",after);}
+$("dg").addEventListener("click",()=>{after=!after;dg();});
+
+// calibration
+const C=M.coverage,S=M.setup;
+$("covText").textContent=`We replayed ${S.n_days} trading days of a ${S.n_bonds}-bond market. Each morning the engine priced every bond using only what it knew by the previous evening; then we checked ${S.out_of_sample_prints_evaluated.toLocaleString("en-IN")} real trades it had never seen. On day ${S.shock_day} rates jumped and credit spreads widened. Simpler methods quietly broke there; the engine noticed its misses and widened its ranges within days.`;
+const hit=Math.round(C.overall*100);$("dots").innerHTML=Array.from({length:100},(_,i)=>`<i class="${i<hit?"":"miss"}"></i>`).join("");
+$("dots").setAttribute("aria-label",`${hit} of 100 trades inside the range`);
+$("dotsNote").textContent=`${hit} of every 100 unseen trades landed inside the 90% range (${pct(C.overall)}; 95% CI ${pct(C.block_bootstrap_95ci_overall[0])} to ${pct(C.block_bootstrap_95ci_overall[1])}).`;
+const comp=[["This engine",C.post_shock,true],["Matrix pricing",M.competitors.matrix?.post],["MAPIE (CQR)",M.competitors.mapie_cqr?.post],["Last trade",M.competitors.last_trade?.post],["MAPIE (split)",M.competitors.mapie_split?.post]].filter(r=>r[1]!=null);
+$("post").innerHTML=comp.map(([n,v,us])=>`<div>${esc(n)}</div><div class="t"><i class="f${us?" us":""}" style="width:${v*100}%"></i><i class="goal" style="left:90%"></i></div><div class="n">${pct(v)}</div>`).join("");
+const bm=M.badge_mae;const bmax=Math.max(...Object.values(bm).map(v=>v.MAE_bps));
+$("badgeErr").innerHTML=["High","Medium","Low"].filter(k=>bm[k]).map(k=>`<div>${k} <span class="note">${pct(bm[k].share_of_marks)}</span></div><div class="t"><i class="f${k==="High"?" us":""}" style="width:${bm[k].MAE_bps/bmax*100}%"></i></div><div class="n">${bm[k].MAE_bps.toFixed(1)}</div>`).join("")+`<div></div><p class="note" style="grid-column:2/-1;margin:0">bps; share of marks beside each badge</p>`;
+const ab=Object.entries(M.ablation),amax=Math.max(...ab.map(e=>e[1]));const an=["Rating grid","+ market move","+ look-alikes","+ ML tweak","+ no-arbitrage"];
+$("abl").innerHTML=ab.map(([k,v],i)=>`<div>${esc(an[i]||k)}</div><div class="t"><i class="f${i===ab.length-1?" us":""}" style="width:${v/amax*100}%"></i></div><div class="n">${v.toFixed(1)}</div>`).join("");
+$("voi").innerHTML=D.voi.map(v=>`<li><span><b>${esc(v.bond_id)}</b><br><span class="note">last traded ${v.days_since_trade==null?"never":esc(v.days_since_trade)+" days ago"}</span></span><span class="note" style="text-align:right">sharpens ${esc(v.neighbours_helped)} other prices</span></li>`).join("");
+$("foot").textContent=`Every number on this page comes from a run of the engine (python -m yubival run) on a synthetic market whose true values are known, so accuracy can be measured. Prices as of ${D.as_of}, ${D.n_bonds} bonds. The downgrade and fake-trade results are real reruns of the engine on copies of its state.`;
+
+$("age").addEventListener("input",e=>{age=+e.target.value;update();});
+$("neff").addEventListener("input",e=>{neff=+e.target.value;update();});
+$("reset").addEventListener("click",loadBond);
+const ro=new ResizeObserver(()=>{update();manip();});ro.observe($("ruler"));ro.observe($("mchart"));
+loadBond();manip();dg();
+}
+</script>
+</body>
+</html>
