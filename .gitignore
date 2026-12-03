@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+output/engine.pkl
+data/
+*.egg-info/

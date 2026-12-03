@@ -1,0 +1,27 @@
+[project]
+name = "yubival"
+version = "1.0.0"
+description = "Illiquid fixed-income valuation with calibrated, explainable uncertainty"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.2.6", "scipy==1.15.3", "scikit-learn==1.6.1", "fastapi==0.115.12",
+  "uvicorn==0.34.3", "httpx==0.28.1", "QuantLib==1.38", "mapie==1.1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.5"]
+
+[build-system]
+requires = ["setuptools==75.8.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.setuptools.package-data]
+yubival = ["assets/*.html"]
