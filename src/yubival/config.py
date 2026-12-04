@@ -40,6 +40,7 @@ class EngineConfig:
     aci_gamma: float = 0.005  # adaptive-conformal step size
     conformal_tau: float = 60.0  # days; recency weighting of calibration scores
     conformal_max_scores: int = 3000  # per bucket ring buffer
+    conformal_cap_level: float = 0.99  # quantile used as the stand-in when ACI asks for an infinite interval
 
     # --- ML correction (layer 4) ---------------------------------------------
     gbm_params: dict = field(default_factory=lambda: dict(

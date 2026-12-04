@@ -137,7 +137,8 @@ class ValuationEngine:
         self._rebuild_graph()
         self.projection_enabled = True
         self.conformal = AdaptiveConformal(self.cfg.alpha_grid, N_BUCKETS, self.cfg.conformal_tau,
-                                           self.cfg.aci_gamma, self.cfg.conformal_max_scores) if conformal else None
+                                           self.cfg.aci_gamma, self.cfg.conformal_max_scores,
+                                           self.cfg.conformal_cap_level) if conformal else None
         self._cache = None
 
     def _rebuild_graph(self, issuer: int | None = None) -> None:

@@ -20,6 +20,12 @@ Q is a quantile of past scores. Three refinements on vanilla split conformal:
 
 Quantiles are refreshed once per day (end-of-day marks); alpha_t is updated
 on every observation.
+
+When ACI drives alpha_t to <= 0 the exact answer is an infinite interval. We publish a
+finite stand-in: the weighted `cap_level` quantile of the pool. It used to be
+1.5 x max(score), but the pool deliberately holds rejected bad prints, so the max is set
+by a single fat-finger print (~600 sigma). In a double shock (held-out seed 23) that made
+bucket-2 bands ~50,000 bps wide for two days, which dominated the interval score.
 """
 from __future__ import annotations
 
@@ -28,8 +34,10 @@ from scipy.stats import norm
 
 
 class AdaptiveConformal:
-    def __init__(self, alphas, n_buckets: int, tau: float, gamma: float, max_scores: int):
+    def __init__(self, alphas, n_buckets: int, tau: float, gamma: float, max_scores: int,
+                 cap_level: float = 0.99):
         self.alphas = np.asarray(alphas, float)
+        self.cap_level = cap_level
         self.n_buckets = n_buckets
         self.tau, self.gamma, self.max_scores = tau, gamma, max_scores
         self.alpha_t = np.tile(self.alphas[:, None], (1, n_buckets))  # [level, bucket]
@@ -57,7 +65,9 @@ class AdaptiveConformal:
             if len(s) < min_scores:
                 continue
             w = np.exp(-(day - self.days[b]) / self.tau)
-            cap = 1.5 * float(s.max())  # finite stand-in for an infinite interval
+            # finite stand-in for an infinite interval: a high quantile, robust to one bad print
+            cap = self.weighted_quantile(s, w, self.cap_level)
+            cap = float(s.max()) if not np.isfinite(cap) else cap
             for l in range(len(self.alphas)):
                 q = self.weighted_quantile(s, w, 1.0 - self.alpha_t[l, b])
                 self.Q[l, b] = min(q, cap)

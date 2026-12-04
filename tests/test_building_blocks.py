@@ -64,6 +64,22 @@ def test_aci_restores_long_run_coverage_after_distribution_shift():
     assert abs(late - 0.1) < 0.03
 
 
+def test_infinite_interval_stand_in_ignores_a_single_bad_print():
+    """Regression (held-out seed 23): when ACI pushes alpha_t below 0, the finite stand-in
+    must come from the bulk of the pool, not from one fat-finger score."""
+    rng = np.random.default_rng(4)
+    ac = AdaptiveConformal([0.1], 1, tau=1e9, gamma=0.5, max_scores=5000)
+    for s in np.abs(rng.normal(size=999)):
+        ac.update(0, 0, s)
+    ac.update(0, 0, 600.0)  # one fat-finger print
+    ac.refresh(1)
+    for _ in range(5):  # a burst of misses drives alpha_t below zero
+        ac.update(0, 1, 50.0)
+    assert ac.alpha_t[0, 0] <= 0
+    ac.refresh(2)
+    assert np.isfinite(ac.Q[0, 0]) and ac.Q[0, 0] < 10 < 600
+
+
 # ------------------------------------------------------------------ monitor
 def test_monitor_alarms_only_on_significant_undercoverage():
     m = CalibrationMonitor(target=0.9, window=300)
