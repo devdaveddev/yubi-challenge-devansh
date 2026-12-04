@@ -95,7 +95,15 @@ Each has a regression test in `tests/test_review_regressions.py`.
 
 ---
 
-## 3. Other corrections
+## 3. Defects found by measurement against a reference
+
+| Defect | How it was found | Fix |
+|---|---|---|
+| 30/360 broken first period counted directly from settlement | Random-bond parity check against QuantLib 1.38 (`compare/quantlib_parity.py`). Clean-date unit tests had passed. | Street convention: broken period = full period − accrued fraction. Price, accrued and yield now agree to < 1e-12 (accrued < 1e-14, yield < 1e-13). |
+| Month-end clamping (Nov-29 → Feb-28) read as an irregular stub | Same parity check | Clamped periods are regular and pay the fixed coupon c/f. The one remaining documented difference: QuantLib's `Thirty360` pays its day-count fraction in clamped periods. |
+| No-arbitrage PAV applied to the **total** spread | Walk-forward accuracy fell (16.9 vs 14.1 bps). Residuals showed legitimate liquidity premia being flattened: you cannot short an illiquid bond to arbitrage it. | Project only the credit component (total minus the bond's liquidity premium). Cost well under 1 bp; 0 published violations. |
+
+## 4. Other corrections
 
 - **Scaling of the comparables graph.** The original build was dense O(n²): 8.8 s and 1.3 GB at 5,000 bonds. All
   edges join bonds of the same sector, so the matrix is block-diagonal. Building per sector takes 0.40 s, and a rating
@@ -108,7 +116,7 @@ Each has a regression test in `tests/test_review_regressions.py`.
 
 ---
 
-## 4. Considered and deferred
+## 5. Considered and deferred
 
 | Idea | Why deferred |
 |---|---|
