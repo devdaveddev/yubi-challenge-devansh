@@ -2,7 +2,7 @@
 **Candidate Name:** Devansh Misra  
 **Institution & Roll Identifier:** VIT | 23BCE7671  
 **GitHub Repository Link:** https://github.com/devdaveddev/yubi-challenge-devansh  
-**Target Commit Hash:** d8cf14b
+**Target Commit Hash:** f7a8508
 
 ## 1. Problem Definition
 Most Indian corporate bonds rarely trade but need a daily fair price with an honest range: narrow with recent evidence, wide without, surviving bad prints, downgrades and regime shifts.
