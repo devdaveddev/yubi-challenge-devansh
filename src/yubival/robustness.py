@@ -4,13 +4,14 @@ Each seed draws a new universe, and the seeds also vary the regime: shock
 size, liquidity and the rate of bad prints. Engine hyper-parameters are frozen.
 Results are written to output/robustness.json and summarised as a table.
 
-    python -m yubival.robustness            (5 held-out markets, ~5 minutes)
+    python -m yubival.robustness            (8 out-of-sample markets, ~8 minutes)
 """
 from __future__ import annotations
 
 import json
 import sys
 import tempfile
+from math import comb
 from pathlib import Path
 
 from .pipeline import run
@@ -25,16 +26,24 @@ SCENARIOS = [
     SimConfig(seed=42, liquidity_scale=0.5, off_market_rate=0.02),  # thinner market, dirtier prints
     SimConfig(seed=77, rate_shock_bps=-80.0, credit_shock_bps=-20.0),  # rally instead of sell-off
 ]
+# Seed 23 exposed a bug (the conformal cap for "infinite" intervals was 1.5 x the largest
+# score, i.e. one fat-finger print), so after the fix it is no longer strictly held out.
+# These markets were added, and their settings fixed, BEFORE the fixed engine was run on them.
+FRESH = [
+    SimConfig(seed=2027, rate_shock_bps=150.0, credit_shock_bps=80.0, fat_finger_rate=0.01),  # severe shock, dirtier tape
+    SimConfig(seed=314, liquidity_scale=0.35, downgrade_rate=0.5),  # very thin market, more downgrades
+    SimConfig(seed=58, shock_frac=0.7, rate_shock_bps=90.0, credit_shock_bps=10.0),  # earlier, rate-led shock
+]
 
 
 def main(out: Path = Path("output")) -> list[dict]:
     rows = []
-    for sim in SCENARIOS:
+    for group, sim in [("held_out", x) for x in SCENARIOS] + [("fresh_after_fix", x) for x in FRESH]:
         with tempfile.TemporaryDirectory() as tmp:
             M = run(Path(tmp) / "data", Path(tmp) / "out", sim=sim, bench=False)
         bl = M["baselines"]
         rows.append({
-            "seed": sim.seed, "rate_shock_bps": sim.rate_shock_bps, "liquidity_scale": sim.liquidity_scale,
+            "set": group, "seed": sim.seed, "rate_shock_bps": sim.rate_shock_bps, "liquidity_scale": sim.liquidity_scale,
             "off_market_rate": sim.off_market_rate,
             "coverage": M["coverage"]["overall"], "coverage_post_shock": M["coverage"]["post_shock"],
             "engine_MAE_truth": M["fair_value_error_vs_truth_bps"]["universe_MAE_all_bonds"],
@@ -48,7 +57,8 @@ def main(out: Path = Path("output")) -> list[dict]:
     # Sign test: if engine and MAPIE were equally accurate, P(engine wins all n) = 0.5^n.
     wins = sum(r["engine_MAE_truth"] < r["mapie_MAE_truth"] for r in rows)
     summary = {"markets": len(rows), "engine_beats_mapie_on_accuracy": wins,
-               "sign_test_p_one_sided": 0.5 ** len(rows) if wins == len(rows) else None,
+               "sign_test_p_one_sided": round(sum(comb(len(rows), k) for k in range(wins, len(rows) + 1)) / 2 ** len(rows), 4),
+               "engine_beats_mapie_cqr_on_interval_score": sum(r["engine_interval_score"] < r["mapie_cqr_interval_score"] for r in rows),
                "coverage_range": [min(r["coverage"] for r in rows), max(r["coverage"] for r in rows)],
                "post_shock_coverage_range": [min(r["coverage_post_shock"] for r in rows),
                                              max(r["coverage_post_shock"] for r in rows)]}

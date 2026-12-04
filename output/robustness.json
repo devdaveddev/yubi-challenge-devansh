@@ -1,6 +1,7 @@
 {
   "markets": [
     {
+      "set": "held_out",
       "seed": 11,
       "rate_shock_bps": 60.0,
       "liquidity_scale": 1.0,
@@ -16,6 +17,7 @@
       "arb_violations_published": 0
     },
     {
+      "set": "held_out",
       "seed": 101,
       "rate_shock_bps": 60.0,
       "liquidity_scale": 1.0,
@@ -31,6 +33,7 @@
       "arb_violations_published": 0
     },
     {
+      "set": "held_out",
       "seed": 23,
       "rate_shock_bps": 120.0,
       "liquidity_scale": 1.0,
@@ -41,11 +44,12 @@
       "mapie_MAE_truth": 23.8,
       "matrix_MAE_truth": 40.95,
       "mapie_cqr_coverage_post_shock": 0.7589,
-      "engine_interval_score": 375.62,
+      "engine_interval_score": 160.24,
       "mapie_cqr_interval_score": 208.84,
       "arb_violations_published": 0
     },
     {
+      "set": "held_out",
       "seed": 42,
       "rate_shock_bps": 60.0,
       "liquidity_scale": 0.5,
@@ -61,6 +65,7 @@
       "arb_violations_published": 0
     },
     {
+      "set": "held_out",
       "seed": 77,
       "rate_shock_bps": -80.0,
       "liquidity_scale": 1.0,
@@ -74,19 +79,68 @@
       "engine_interval_score": 154.29,
       "mapie_cqr_interval_score": 185.04,
       "arb_violations_published": 0
+    },
+    {
+      "set": "fresh_after_fix",
+      "seed": 2027,
+      "rate_shock_bps": 150.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.9103,
+      "coverage_post_shock": 0.9117,
+      "engine_MAE_truth": 17.03,
+      "mapie_MAE_truth": 26.71,
+      "matrix_MAE_truth": 42.41,
+      "mapie_cqr_coverage_post_shock": 0.7355,
+      "engine_interval_score": 161.6,
+      "mapie_cqr_interval_score": 217.47,
+      "arb_violations_published": 0
+    },
+    {
+      "set": "fresh_after_fix",
+      "seed": 314,
+      "rate_shock_bps": 60.0,
+      "liquidity_scale": 0.35,
+      "off_market_rate": 0.008,
+      "coverage": 0.9046,
+      "coverage_post_shock": 0.9023,
+      "engine_MAE_truth": 22.56,
+      "mapie_MAE_truth": 30.77,
+      "matrix_MAE_truth": 46.14,
+      "mapie_cqr_coverage_post_shock": 0.7786,
+      "engine_interval_score": 169.46,
+      "mapie_cqr_interval_score": 317.47,
+      "arb_violations_published": 0
+    },
+    {
+      "set": "fresh_after_fix",
+      "seed": 58,
+      "rate_shock_bps": 90.0,
+      "liquidity_scale": 1.0,
+      "off_market_rate": 0.008,
+      "coverage": 0.91,
+      "coverage_post_shock": 0.9099,
+      "engine_MAE_truth": 16.13,
+      "mapie_MAE_truth": 20.85,
+      "matrix_MAE_truth": 33.18,
+      "mapie_cqr_coverage_post_shock": 0.7834,
+      "engine_interval_score": 167.95,
+      "mapie_cqr_interval_score": 197.88,
+      "arb_violations_published": 0
     }
   ],
   "summary": {
-    "markets": 5,
-    "engine_beats_mapie_on_accuracy": 5,
-    "sign_test_p_one_sided": 0.03125,
+    "markets": 8,
+    "engine_beats_mapie_on_accuracy": 8,
+    "sign_test_p_one_sided": 0.0039,
+    "engine_beats_mapie_cqr_on_interval_score": 8,
     "coverage_range": [
-      0.9063,
+      0.9046,
       0.9127
     ],
     "post_shock_coverage_range": [
-      0.9063,
-      0.9099
+      0.9023,
+      0.9117
     ]
   }
 }

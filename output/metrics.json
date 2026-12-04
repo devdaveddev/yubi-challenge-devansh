@@ -289,10 +289,10 @@
     "Low": 74
   },
   "latency": {
-    "universe_reprice": "15.86 ms median for 516 bonds (32,537 bonds/s)",
-    "single_bond_valuation": "p50 566 \u00b5s \u00b7 p95 739 \u00b5s \u00b7 p99 869 \u00b5s",
-    "price_to_yield_solve": "p50 118 \u00b5s \u00b7 p95 147 \u00b5s \u00b7 p99 157 \u00b5s",
-    "trade_ingest_plus_full_remark": "p50 16207 \u00b5s \u00b7 p95 18153 \u00b5s \u00b7 p99 19519 \u00b5s"
+    "universe_reprice": "16.25 ms median for 516 bonds (31,761 bonds/s)",
+    "single_bond_valuation": "p50 561 \u00b5s \u00b7 p95 684 \u00b5s \u00b7 p99 749 \u00b5s",
+    "price_to_yield_solve": "p50 117 \u00b5s \u00b7 p95 149 \u00b5s \u00b7 p99 168 \u00b5s",
+    "trade_ingest_plus_full_remark": "p50 17430 \u00b5s \u00b7 p95 21031 \u00b5s \u00b7 p99 21705 \u00b5s"
   },
-  "runtime_seconds": 48.5
+  "runtime_seconds": 52.4
 }

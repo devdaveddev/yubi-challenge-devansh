@@ -14,7 +14,7 @@ test:           ## full invariant / unit / API test suite in Docker
 	$(DOCKER) build -q -t $(IMAGE) .
 	$(DOCKER) run --rm $(IMAGE) python -m pytest -q
 
-robustness:     ## rerun on 5 held-out markets, ~5 min
+robustness:     ## rerun on 8 out-of-sample markets, ~8 min
 	$(DOCKER) build -q -t $(IMAGE) .
 	$(DOCKER) run --rm -v "$(CURDIR)/output:/app/output" $(IMAGE) python -m yubival.robustness output
 
