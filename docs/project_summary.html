@@ -40,7 +40,7 @@ Project summary: problem, approach, methodology, code and results</div>
 <div class="kpi"><b>90.9%</b><span>of 10,504 unseen trades fell inside the 90% range (target 90%)</span></div>
 <div class="kpi"><b>17.2 bps</b><span>average error vs true value; matrix pricing 37.7, MAPIE 21.4</span></div>
 <div class="kpi"><b>0</b><span>arbitrage violations published (4,336 before the projection)</span></div>
-<div class="kpi"><b>5 / 5</b><span>held-out markets where the engine beats MAPIE on accuracy (p = 0.031)</span></div>
+<div class="kpi"><b>8 / 8</b><span>out-of-sample markets where the engine beats MAPIE on accuracy (p = 0.004)</span></div>
 </div>
 
 <h2>1. The problem</h2>
@@ -136,7 +136,7 @@ Project summary: problem, approach, methodology, code and results</div>
 <ul>
 <li>Days 0 to 260 train; 260 to 320 conformal burn-in; <b>320 to 500 evaluation</b>, with a rate + credit shock on day 410.</li>
 <li>Each morning every bond is marked using only information up to the previous evening; then the day's trades are revealed. Ground truth is read only by the evaluator.</li>
-<li>Hyper-parameters frozen on the development market (seed 7), then tested unchanged on 5 held-out markets.</li>
+<li>Hyper-parameters frozen on the development market (seed 7), then tested on 8 out-of-sample markets (see the note on seed 23 in section 5).</li>
 </ul>
 <h3>Making the comparison fair</h3>
 <ul>
@@ -176,16 +176,19 @@ Project summary: problem, approach, methodology, code and results</div>
 </table></div>
 </div>
 
-<h3>Five held-out markets (never inspected during design)</h3>
+<h3>Eight out-of-sample markets</h3>
 <table>
 <tr><th>Market</th><th class="n">Coverage</th><th class="n">Post-shock</th><th class="n">Error: engine / MAPIE / matrix</th><th class="n">Interval score: engine / CQR</th></tr>
 <tr><td>seed 11</td><td class="n">0.908</td><td class="n">0.907</td><td class="n">15.5 / 22.3 / 38.1</td><td class="n">154 / 186</td></tr>
 <tr><td>seed 101, 220 issuers</td><td class="n">0.909</td><td class="n">0.910</td><td class="n">17.1 / 22.1 / 39.1</td><td class="n">149 / 178</td></tr>
-<tr><td>seed 23, double shock</td><td class="n">0.906</td><td class="n">0.906</td><td class="n">16.8 / 23.8 / 41.0</td><td class="n"><b>376 / 209</b></td></tr>
+<tr><td>seed 23, double shock</td><td class="n">0.906</td><td class="n">0.906</td><td class="n">16.8 / 23.8 / 41.0</td><td class="n">160 / 209</td></tr>
 <tr><td>seed 42, thinner and dirtier</td><td class="n">0.913</td><td class="n">0.910</td><td class="n">18.9 / 24.7 / 40.3</td><td class="n">159 / 197</td></tr>
 <tr><td>seed 77, rally</td><td class="n">0.909</td><td class="n">0.907</td><td class="n">15.3 / 21.9 / 36.9</td><td class="n">154 / 185</td></tr>
+<tr><td>seed 2027, 2.5&times; shock, dirtier (fresh)</td><td class="n">0.910</td><td class="n">0.912</td><td class="n">17.0 / 26.7 / 42.4</td><td class="n">162 / 217</td></tr>
+<tr><td>seed 314, very thin, more downgrades (fresh)</td><td class="n">0.905</td><td class="n">0.902</td><td class="n">22.6 / 30.8 / 46.1</td><td class="n">169 / 317</td></tr>
+<tr><td>seed 58, earlier rate-led shock (fresh)</td><td class="n">0.910</td><td class="n">0.910</td><td class="n">16.1 / 20.9 / 33.2</td><td class="n">168 / 198</td></tr>
 </table>
-<div class="box pink"><b>Known weakness.</b> Under the doubled shock the interval score is worse than CQR's. Coverage still holds there, so the ranges are too wide rather than too narrow. The likely cause, not yet confirmed, is adaptive conformal over-widening for several weeks after a large shock.</div>
+<div class="box pink"><b>Found and fixed on a held-out market.</b> Seed 23 first scored 376 against CQR's 209. For two days after the shock one bucket's band was about 50,000 bps wide: ACI asked for an infinite interval, and the finite stand-in was 1.5&times; the largest score in the pool, set by a single fat-finger print. The stand-in is now the pool's weighted 99% quantile, guarded by a regression test. Because seed 23 informed the fix, three fresh markets (marked "fresh") were added with their settings fixed before the fixed engine ran on them. The engine beats CQR on interval score in all 8 markets.</div>
 
 <h3>Other results</h3>
 <ul>
@@ -219,8 +222,8 @@ Project summary: problem, approach, methodology, code and results</div>
 
 <h3>Running it</h3>
 <pre>make run          # docker build + run: generate data, fit, walk-forward backtest, compare, report
-make test         # 63 unit / invariant / API tests
-make robustness   # 5 held-out markets
+make test         # 64 unit / invariant / API tests
+make robustness   # 8 out-of-sample markets
 make serve        # HTTP API on :8000: / (explainer), /bonds/{id}, /voi,
                   #   POST /trades, POST /rating-actions</pre>
 <p>Outputs: <code>explainer.html</code> (interactive page for newcomers), <code>report.html</code>, <code>metrics.json</code> (every number in this document), <code>valuations_latest.csv</code>, <code>engine.pkl</code>.</p>
@@ -254,9 +257,9 @@ make serve        # HTTP API on :8000: / (explainer), /bonds/{id}, /voi,
 <h2>8. Limitations and next steps</h2>
 <ul>
 <li>Validated on synthetic data with known truth. Next: run on real NSE/BSE trade reports, judging calibration against subsequent trades.</li>
-<li>Interval efficiency after very large shocks (seed 23) needs work, for example a cap on the ACI step or a faster decay back to target.</li>
+<li>ACI uses one fixed step size. A multi-step-size variant (DtACI, Gibbs &amp; Cand&egrave;s 2022) could widen and recover faster after shocks.</li>
 <li>At 10× scale (5,000 bonds, 260k prints) the Python per-print yield solve (~31 s) and the per-issuer projection loop become the bottlenecks: vectorise or parallelise them. The API is single-process with one lock: shard by sector and replace pickled state with an event log plus snapshots.</li>
 <li>Single-factor market move per rating bucket; a sector × rating factor could help when sectors diverge.</li>
 </ul>
-<p class="note">All numbers are from <code>output/metrics.json</code> and <code>output/robustness.json</code> produced by the pipeline (development market seed 7; held-out seeds 11, 101, 23, 42, 77).</p>
+<p class="note">All numbers are from <code>output/metrics.json</code> and <code>output/robustness.json</code> produced by the pipeline (development market seed 7; out-of-sample seeds 11, 101, 23, 42, 77, 2027, 314, 58).</p>
 </body></html>

@@ -23,8 +23,8 @@ Outputs land in `output/`:
 Other entry points:
 
 ```bash
-make test         # 63 unit / invariant / API tests (in Docker)
-make robustness   # rerun on 5 held-out markets (new seeds, 2x shock, rally, thinner + dirtier, bigger), ~5 min
+make test         # 64 unit / invariant / API tests (in Docker)
+make robustness   # rerun on 8 out-of-sample markets (new seeds, 2x shock, rally, thinner + dirtier, bigger), ~8 min
 make serve        # HTTP API on :8000  ->  / (explainer), /bonds/{id}, /bonds/{id}/card, /voi, POST /trades, POST /rating-actions
 make local-setup local-run local-test   # same pinned env without Docker (uv)
 ```
@@ -101,20 +101,28 @@ conformal**.
 | Duplicate / garbage prints change nothing; replay is idempotent | trade-id set, solver guards | `test_unsolvable_and_duplicate…`, `test_trade_is_idempotent_on_replay` |
 | Bitwise determinism | Fixed seeds, no early stopping, deterministic NS fit | `test_fit_and_backtest_are_bitwise_deterministic` |
 
-## Generalisation (5 held-out markets, `make robustness`)
+## Generalisation (8 out-of-sample markets, `make robustness`)
 
 | Market | Coverage | Post-shock | MAE engine / MAPIE / matrix (bps) | Interval score engine / CQR |
 |---|---|---|---|---|
 | seed 11 | 0.908 | 0.907 | 15.5 / 22.3 / 38.1 | 154 / 186 |
 | seed 101, 220 issuers | 0.909 | 0.910 | 17.1 / 22.1 / 39.1 | 149 / 178 |
-| seed 23, 2x shock | 0.906 | 0.906 | 16.8 / 23.8 / 41.0 | **376 / 209** |
+| seed 23, 2x shock † | 0.906 | 0.906 | 16.8 / 23.8 / 41.0 | 160 / 209 |
 | seed 42, thin + dirty | 0.913 | 0.910 | 18.9 / 24.7 / 40.3 | 159 / 197 |
 | seed 77, rally | 0.909 | 0.907 | 15.3 / 21.9 / 36.9 | 154 / 185 |
+| seed 2027, 2.5x shock, 2x fat fingers ‡ | 0.910 | 0.912 | 17.0 / 26.7 / 42.4 | 162 / 217 |
+| seed 314, very thin, 2x downgrades ‡ | 0.905 | 0.902 | 22.6 / 30.8 / 46.1 | 169 / 317 |
+| seed 58, earlier rate-led shock ‡ | 0.910 | 0.910 | 16.1 / 20.9 / 33.2 | 168 / 198 |
 
-The engine is more accurate than MAPIE in all 5 markets (one-sided sign test p = 0.031), and coverage holds
-at 90.6 to 91.3%. **Known weakness:** under the doubled shock the interval score is worse than CQR's. Coverage still
-holds, so the ranges are too wide rather than too narrow. The likely cause (not yet confirmed) is ACI over-widening
-for several weeks after a large shock.
+The engine is more accurate than MAPIE in 8 of 8 markets (one-sided sign test p = 0.004) and has a better
+interval score than MAPIE CQR in 8 of 8. Coverage holds at 90.5 to 91.3% overall and 90.2 to 91.2% after the shock.
+
+† Seed 23 first scored 376 vs CQR's 209. Diagnosis: for two days after the shock, one bucket's band was about
+50,000 bps wide. ACI had asked for an infinite interval, and the finite stand-in was 1.5 x the largest score in the
+pool, which was set by a single fat-finger print. The stand-in is now the pool's weighted 99% quantile
+(`conformal.py`, regression test `test_infinite_interval_stand_in_ignores_a_single_bad_print`). Because seed 23
+informed this fix, it is no longer strictly held out. ‡ These three markets were therefore added, with their settings
+fixed before the fixed engine was run on them. Details are in [docs/ENGINEERING_LOG.md](docs/ENGINEERING_LOG.md).
 
 ## Reproducibility
 
