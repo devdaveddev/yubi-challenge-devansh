@@ -186,9 +186,9 @@ dt{font-weight:600}dd{margin:0;color:var(--mute);font-size:15px}
   <div>
     <h2>Where to ask for a quote next</h2>
     <p>One fresh quote also sharpens the prices of the bond's look-alikes. The engine ranks which quote would cut the most uncertainty across the book, so a desk or a marketplace knows where one phone call does the most good.</p>
-    <h2 style="margin-top:28px">What each layer adds</h2>
+    <div id="ablBox"><h2 style="margin-top:28px">What each layer adds</h2>
     <div class="hbar" id="abl"></div>
-    <p class="note" style="margin-top:6px">Average error against the true value (bps) as layers are switched on.</p>
+    <p class="note" style="margin-top:6px">Average error against the true value (bps) as layers are switched on.</p></div>
   </div>
   <ol class="voi" id="voi"></ol>
 </div></section>
@@ -229,7 +229,7 @@ const badge=epi=>epi<D.badge_thresholds[0]?"High":epi<D.badge_thresholds[1]?"Med
 
 $("kpis").innerHTML=`<p>Scored on trades the engine never saw</p>`+[
   [pct(M.coverage.overall),"Trades inside the 90% range","target 90%",true],
-  [M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","Average error vs true value","matrix pricing: "+M.competitors.matrix.mae.toFixed(1)+" bp",false],
+  ...(M.mae?[[M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","Average error vs true value","matrix pricing: "+M.competitors.matrix.mae.toFixed(1)+" bp",false]]:[]),
   [String(M.no_arbitrage.credit_curve_violations_published),"Arbitrage gaps published",M.no_arbitrage.credit_curve_violations_before_projection.toLocaleString("en-IN")+" before the fix",false]]
   .map(([b,s,sub,ok])=>`<div class="tk"><span>${esc(s)}<small>${esc(sub)}</small></span><i></i><b${ok?' class="ok"':""}>${esc(b)}</b></div>`).join("");
 
@@ -311,15 +311,16 @@ $("dg").addEventListener("click",()=>{after=!after;dg();});
 
 // calibration
 const C=M.coverage,S=M.setup;
-$("covText").textContent=`We replayed ${S.n_days} trading days of a ${S.n_bonds}-bond market. Each morning the engine priced every bond using only what it knew by the previous evening; then we checked ${S.out_of_sample_prints_evaluated.toLocaleString("en-IN")} real trades it had never seen. On day ${S.shock_day} rates jumped and credit spreads widened. Simpler methods quietly broke there; the engine noticed its misses and widened its ranges within days.`;
+$("covText").textContent=`We replayed ${S.n_days} trading days of a ${S.n_bonds}-bond market. Each morning the engine priced every bond using only what it knew by the previous evening; then we checked ${S.out_of_sample_prints_evaluated.toLocaleString("en-IN")} real trades it had never seen. `+(S.shock_day!=null?` On day ${S.shock_day} rates jumped and credit spreads widened. Simpler methods quietly broke there; the engine noticed its misses and widened its ranges within days.`:"");
 const hit=Math.round(C.overall*100);$("dots").innerHTML=Array.from({length:100},(_,i)=>`<i class="${i<hit?"":"miss"}"></i>`).join("");
 $("dots").setAttribute("aria-label",`${hit} of 100 trades inside the range`);
 $("dotsNote").textContent=`${hit} of every 100 unseen trades landed inside the 90% range (${pct(C.overall)}; 95% CI ${pct(C.block_bootstrap_95ci_overall[0])} to ${pct(C.block_bootstrap_95ci_overall[1])}).`;
 const comp=[["This engine",C.post_shock,true],["Matrix pricing",M.competitors.matrix?.post],["MAPIE (CQR)",M.competitors.mapie_cqr?.post],["Last trade",M.competitors.last_trade?.post],["MAPIE (split)",M.competitors.mapie_split?.post]].filter(r=>r[1]!=null);
+if(C.post_shock==null)$("post").parentElement.hidden=true;
 $("post").innerHTML=comp.map(([n,v,us])=>`<div>${esc(n)}</div><div class="t"><i class="f${us?" us":""}" style="width:${v*100}%"></i><i class="goal" style="left:90%"></i></div><div class="n">${pct(v)}</div>`).join("");
-const bm=M.badge_mae;const bmax=Math.max(...Object.values(bm).map(v=>v.MAE_bps));
+const bm=M.badge_mae||{};if(!M.badge_mae)$("badgeErr").parentElement.hidden=true;const bmax=Math.max(...Object.values(bm).map(v=>v.MAE_bps));
 $("badgeErr").innerHTML=["High","Medium","Low"].filter(k=>bm[k]).map(k=>`<div>${k} <span class="note">${pct(bm[k].share_of_marks)}</span></div><div class="t"><i class="f${k==="High"?" us":""}" style="width:${bm[k].MAE_bps/bmax*100}%"></i></div><div class="n">${bm[k].MAE_bps.toFixed(1)}</div>`).join("")+`<div></div><p class="note" style="grid-column:2/-1;margin:0">bps; share of marks beside each badge</p>`;
-const ab=Object.entries(M.ablation),amax=Math.max(...ab.map(e=>e[1]));const an=["Rating grid","+ market move","+ look-alikes","+ ML tweak","+ no-arbitrage"];
+if(!M.ablation)$("ablBox").hidden=true;const ab=Object.entries(M.ablation||{}),amax=Math.max(...ab.map(e=>e[1]));const an=["Rating grid","+ market move","+ look-alikes","+ ML tweak","+ no-arbitrage"];
 $("abl").innerHTML=ab.map(([k,v],i)=>`<div>${esc(an[i]||k)}</div><div class="t"><i class="f${i===ab.length-1?" us":""}" style="width:${v/amax*100}%"></i></div><div class="n">${v.toFixed(1)}</div>`).join("");
 $("voi").innerHTML=D.voi.map(v=>`<li><span><b>${esc(v.bond_id)}</b><br><span class="note">last traded ${v.days_since_trade==null?"never":esc(v.days_since_trade)+" days ago"}</span></span><span class="note" style="text-align:right">sharpens ${esc(v.neighbours_helped)} other prices</span></li>`).join("");
 $("foot").textContent=`Every number on this page comes from a run of the engine (python -m yubival run) on a synthetic market whose true values are known, so accuracy can be measured. Prices as of ${D.as_of}, ${D.n_bonds} bonds. The downgrade and fake-trade results are real reruns of the engine on copies of its state.`;

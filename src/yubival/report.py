@@ -110,7 +110,7 @@ def legend(names) -> str:
 
 def table(rows: list[list], head: list[str]) -> str:
     h = "".join(f"<th>{_esc(c)}</th>" for c in head)
-    b = "".join("<tr>" + "".join(f"<td>{_esc(c)}</td>" for c in r) + "</tr>" for r in rows)
+    b = "".join("<tr>" + "".join(f"<td>{_esc('n/a' if c is None else c)}</td>" for c in r) + "</tr>" for r in rows)
     return f"<table><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table>"
 
 
@@ -138,17 +138,18 @@ def render(metrics: dict, series: dict, cards: list[dict], voi: list[dict], benc
     bl = M["baselines"]
     tiles = [
         (f"{M['coverage']['overall']:.1%}", f"out-of-sample coverage of 90% intervals ({M['setup']['out_of_sample_prints_evaluated']} prints)"),
-        (f"{M['coverage']['post_shock']:.1%}" if M['coverage']['post_shock'] is not None else "n/a",
-         f"coverage after the rate shock (matrix baseline {bl['matrix']['coverage_post_shock']:.1%})"),
-        (f"{fv.get('universe_MAE_all_bonds', float('nan')):.1f} bps",
-         f"fair-value error vs truth, all bonds (matrix {bl['matrix'].get('universe_MAE_vs_truth_bps', float('nan')):.1f})"),
+        (f"{M['coverage']['post_shock']:.1%}", f"coverage after the rate shock (matrix baseline {bl['matrix']['coverage_post_shock']:.1%})")
+        if M["coverage"]["post_shock"] is not None else
+        (f"{M['interval_score_bps']['engine']:.1f}", f"interval score, lower is better (matrix {bl['matrix']['interval_score_bps']:.1f})"),
+        (f"{fv['universe_MAE_all_bonds']:.1f} bps", f"fair-value error vs truth, all bonds (matrix {bl['matrix']['universe_MAE_vs_truth_bps']:.1f})")
+        if fv else ("n/a", "fair-value error vs truth: needs truth.npz, which only simulated data has"),
         (f"{M['no_arbitrage']['credit_curve_violations_published']}",
          f"published no-arbitrage violations (vs {M['no_arbitrage']['credit_curve_violations_before_projection']} before projection)"),
     ]
     parts = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Illiquid bond valuation report</title><style>{CSS}</style></head><body><div class='viz-root'>",
              "<h1>Illiquid bond valuation — backtest report</h1>",
              f"<div class='sub'>{M['setup']['n_bonds']} bonds · {M['setup']['n_days']} business days · {M['setup']['n_prints']} prints · "
-             f"evaluation days {M['setup']['evaluation_days'][0]}–{M['setup']['evaluation_days'][1]} (strictly out of sample) · rate shock on day {M['setup']['shock_day']}</div>",
+             f"evaluation days {M['setup']['evaluation_days'][0]}–{M['setup']['evaluation_days'][1]} (strictly out of sample)" + (f" · rate shock on day {M['setup']['shock_day']}" if M['setup']['shock_day'] is not None else "") + "</div>",
              "<div class='tiles'>" + "".join(f"<div class='tile'><div class='v'>{v}</div><div class='k'>{_esc(k)}</div></div>" for v, k in tiles) + "</div>"]
 
     # rolling coverage
@@ -173,6 +174,8 @@ def render(metrics: dict, series: dict, cards: list[dict], voi: list[dict], benc
 
     # accuracy
     parts.append("<h2>Fair-value accuracy against the hidden truth (all bonds, every evaluation day)</h2><div class='row'><div>")
+    if not fv:
+        parts.append("<p class='sub'>Skipped: this data set has no truth.npz. Only simulated markets know the true value.</p>")
     if fv:
         stale = list(fv["universe_MAE_by_staleness"].keys())
         names = [n for n in ["matrix", "last_trade", "mapie_split"] if n in bl]

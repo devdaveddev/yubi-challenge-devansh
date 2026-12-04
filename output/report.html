@@ -433,7 +433,7 @@ empirical coverage: 0.96</title></circle><text class="lbl" x="380.9" y="31.3">en
 <div class="sub">90% range ₹88.98 – ₹96.51 &nbsp;(±120 bps)</div>
 <div style="margin-top:6px">Mostly a data gap: never traded; 15 comparable bond(s) traded in the last 30 days. Estimate leans on the rating/sector curve.</div>
 <div class="sub" style="margin-top:4px">market noise 23 bps · data gap 43 bps</div>
-</div></div><h2>Where should the desk ask for a quote next? (value of information)</h2><table><thead><tr><th>Bond</th><th>Issuer</th><th>Uncertainty reduction (bps² × ₹cr)</th><th>Days since trade</th><th>Comparables helped</th></tr></thead><tbody><tr><td>INE012100</td><td>ISS0121</td><td>325054</td><td>17</td><td>15</td></tr><tr><td>INE010000</td><td>ISS0100</td><td>191986</td><td>10</td><td>16</td></tr><tr><td>INE015802</td><td>ISS0158</td><td>164777</td><td>8</td><td>18</td></tr><tr><td>INE004901</td><td>ISS0049</td><td>162998</td><td>73</td><td>20</td></tr><tr><td>INE001500</td><td>ISS0015</td><td>144652</td><td>21</td><td>22</td></tr><tr><td>INE007605</td><td>ISS0076</td><td>142645</td><td>41</td><td>13</td></tr><tr><td>INE015800</td><td>ISS0158</td><td>139139</td><td>71</td><td>18</td></tr><tr><td>INE013101</td><td>ISS0131</td><td>139079</td><td>30</td><td>13</td></tr><tr><td>INE004900</td><td>ISS0049</td><td>128452</td><td>12</td><td>17</td></tr><tr><td>INE005403</td><td>ISS0054</td><td>124149</td><td>153</td><td>12</td></tr></tbody></table><h2>Latency</h2><table><thead><tr><th>Benchmark</th><th>Value</th></tr></thead><tbody><tr><td>universe_reprice</td><td>16.25 ms median for 516 bonds (31,761 bonds/s)</td></tr><tr><td>single_bond_valuation</td><td>p50 561 µs · p95 684 µs · p99 749 µs</td></tr><tr><td>price_to_yield_solve</td><td>p50 117 µs · p95 149 µs · p99 168 µs</td></tr><tr><td>trade_ingest_plus_full_remark</td><td>p50 17430 µs · p95 21031 µs · p99 21705 µs</td></tr></tbody></table><h2>Raw metrics</h2><pre style='font-size:11.5px;overflow:auto'>{
+</div></div><h2>Where should the desk ask for a quote next? (value of information)</h2><table><thead><tr><th>Bond</th><th>Issuer</th><th>Uncertainty reduction (bps² × ₹cr)</th><th>Days since trade</th><th>Comparables helped</th></tr></thead><tbody><tr><td>INE012100</td><td>ISS0121</td><td>325054</td><td>17</td><td>15</td></tr><tr><td>INE010000</td><td>ISS0100</td><td>191986</td><td>10</td><td>16</td></tr><tr><td>INE015802</td><td>ISS0158</td><td>164777</td><td>8</td><td>18</td></tr><tr><td>INE004901</td><td>ISS0049</td><td>162998</td><td>73</td><td>20</td></tr><tr><td>INE001500</td><td>ISS0015</td><td>144652</td><td>21</td><td>22</td></tr><tr><td>INE007605</td><td>ISS0076</td><td>142645</td><td>41</td><td>13</td></tr><tr><td>INE015800</td><td>ISS0158</td><td>139139</td><td>71</td><td>18</td></tr><tr><td>INE013101</td><td>ISS0131</td><td>139079</td><td>30</td><td>13</td></tr><tr><td>INE004900</td><td>ISS0049</td><td>128452</td><td>12</td><td>17</td></tr><tr><td>INE005403</td><td>ISS0054</td><td>124149</td><td>153</td><td>12</td></tr></tbody></table><h2>Latency</h2><table><thead><tr><th>Benchmark</th><th>Value</th></tr></thead><tbody><tr><td>universe_reprice</td><td>17.17 ms median for 516 bonds (30,052 bonds/s)</td></tr><tr><td>single_bond_valuation</td><td>p50 573 µs · p95 1059 µs · p99 1442 µs</td></tr><tr><td>price_to_yield_solve</td><td>p50 118 µs · p95 150 µs · p99 167 µs</td></tr><tr><td>trade_ingest_plus_full_remark</td><td>p50 16206 µs · p95 17941 µs · p99 18640 µs</td></tr></tbody></table><h2>Raw metrics</h2><pre style='font-size:11.5px;overflow:auto'>{
  &quot;setup&quot;: {
   &quot;n_bonds&quot;: 516,
   &quot;n_days&quot;: 500,
@@ -724,10 +724,10 @@ empirical coverage: 0.96</title></circle><text class="lbl" x="380.9" y="31.3">en
   &quot;Low&quot;: 74
  },
  &quot;latency&quot;: {
-  &quot;universe_reprice&quot;: &quot;16.25 ms median for 516 bonds (31,761 bonds/s)&quot;,
-  &quot;single_bond_valuation&quot;: &quot;p50 561 \u00b5s \u00b7 p95 684 \u00b5s \u00b7 p99 749 \u00b5s&quot;,
-  &quot;price_to_yield_solve&quot;: &quot;p50 117 \u00b5s \u00b7 p95 149 \u00b5s \u00b7 p99 168 \u00b5s&quot;,
-  &quot;trade_ingest_plus_full_remark&quot;: &quot;p50 17430 \u00b5s \u00b7 p95 21031 \u00b5s \u00b7 p99 21705 \u00b5s&quot;
+  &quot;universe_reprice&quot;: &quot;17.17 ms median for 516 bonds (30,052 bonds/s)&quot;,
+  &quot;single_bond_valuation&quot;: &quot;p50 573 \u00b5s \u00b7 p95 1059 \u00b5s \u00b7 p99 1442 \u00b5s&quot;,
+  &quot;price_to_yield_solve&quot;: &quot;p50 118 \u00b5s \u00b7 p95 150 \u00b5s \u00b7 p99 167 \u00b5s&quot;,
+  &quot;trade_ingest_plus_full_remark&quot;: &quot;p50 16206 \u00b5s \u00b7 p95 17941 \u00b5s \u00b7 p99 18640 \u00b5s&quot;
  },
- &quot;runtime_seconds&quot;: 52.4
+ &quot;runtime_seconds&quot;: 48.8
 }</pre></div></body></html>

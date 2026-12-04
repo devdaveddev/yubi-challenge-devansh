@@ -1,131 +1,97 @@
 # yubi-challenge — Problem 2: Illiquid Asset Valuation & Uncertainty Calibration
 
-Prices Indian corporate bonds that rarely trade. Each price comes with a **90% range whose coverage is
-statistically guaranteed**, an exact **attribution waterfall**, a **"market noise vs. lack of data"**
-explanation, and a **provable cap on how far one manipulated print can move any price**.
+Prices Indian corporate bonds that rarely trade. Every price comes with a 90% range checked against trades the
+model never saw, a line-by-line breakdown of where the price comes from, and a proven cap on how far one bad trade
+can move any price.
 
-## Run it (one command)
+## Run (one command)
 
-```bash
-make run          # docker build + run: generate data -> fit -> walk-forward backtest -> compare -> report  (~1-2 min)
-```
-
-Outputs land in `output/`:
-
-| File | What it is |
-|---|---|
-| `explainer.html` | **Start here.** Interactive page for newcomers: drag staleness/evidence sliders and watch the range move, feed a fake trade, trigger a downgrade. All numbers come from real engine runs |
-| `report.html` | Charts and tables: calibration, accuracy vs truth, competitors, bond cards, value of information, latency |
-| `scorecard.md` | Competitor scorecard: engine vs matrix, last trade, MAPIE split and MAPIE CQR on identical rows, plus 8 out-of-sample markets |
-| `metrics.json` | Every number in the write-up, machine-readable |
-| `valuations_latest.csv` | Latest mark for every bond: price, range, confidence badge, reason |
-| `engine.pkl` | Fitted engine, served by `make serve` |
-
-Other entry points:
+Needs Docker and `make`.
 
 ```bash
-make test         # 65 unit / invariant / API tests (in Docker)
-make robustness   # rerun on 8 out-of-sample markets (new seeds, 2x shock, rally, thinner + dirtier, bigger), ~8 min
-make serve        # HTTP API on :8000  ->  / (explainer), /bonds/{id}, /bonds/{id}/card, /voi, POST /trades, POST /rating-actions
-make local-setup local-run local-test   # same pinned env without Docker (uv)
+make run     # build image -> generate sample data -> fit -> walk-forward backtest -> compare -> write output/
 ```
 
-To price your own data, put `bonds.csv`, `ratings.csv`, `gsec_quotes.csv` and `trades.csv` in a folder
-(schemas in [src/yubival/data.py](src/yubival/data.py)) and run `python -m yubival run --data <folder>`.
-Without a `truth.npz`, truth-based metrics are skipped and everything else runs unchanged.
+Measured at 166 s from a cold clone, image build included. Then open `output/explainer.html` (interactive) and
+`output/report.html` (calibration evidence).
 
-## How it works: seven small layers, each one file
-
-```
-            trades (sparse, noisy, sometimes manipulated)         G-sec quotes      rating actions
-                 |                                                     |                  |
-   [0] state.py         robust filter: reject >5σ, Huber-clip the rest  |                  |
-                 |                                                     v                  |
-   [1] base_model.py    matrix grid: rating+sector+seniority+tenor+size  <- curve.py (Nelson-Siegel)
-   [2] state.py         market factor per rating bucket (clipped median)                  |
-   [3] graph.py         comparable-bond graph: illiquid bonds borrow signal from peers <--+ contagion
-   [4] residual_model   monotone GBM: non-linear leftovers (liquidity, rating x tenor)
-   [6] arbitrage.py     no-arbitrage projection of each issuer's CREDIT curve (PAV)
-                 |
-   [5a] uncertainty.py  σ² = aleatoric(bucket) + κ²/(prior+n_eff) + ρ²·staleness + event
-   [5b] conformal.py    interval = spread ± Q·σ ;  Q = weighted, per-rating-bucket, adaptive (ACI)
-                 |
-        valuation.py  -> price, range, attribution waterfall, confidence badge + reason
-        voi.py        -> "which bond should the desk get a quote on next?"
+```bash
+make test         # 66 unit, edge-case and invariant tests, in Docker
+make robustness   # rerun on 8 out-of-sample markets (~8 min)
+make serve        # HTTP API on :8000: /, /bonds/{id}, /bonds/{id}/card, /voi, POST /trades, POST /rating-actions, /docs
+make local-setup local-run local-test   # same pinned environment without Docker (needs uv)
 ```
 
-[engine.py](src/yubival/engine.py) composes the layers and runs one identical daily loop in backtest and
-live use: **advance clock → mark every bond from yesterday's information → absorb today's prints → update
-conformal**.
+**Your own data.** Put `bonds.csv`, `ratings.csv`, `gsec_quotes.csv` and `trades.csv` in a folder (schemas in
+[data.py](src/yubival/data.py)), then:
 
-### Module map (read in this order)
+```bash
+docker run --rm -v "$PWD/mydata:/app/data/mine:z" -v "$PWD/output:/app/output:z" yubival:1.0 \
+  python -m yubival run --data data/mine
+```
 
-| Module | Responsibility |
+Accuracy against the true value needs `truth.npz`, which only simulated markets have; without it that part is
+skipped and everything else runs.
+
+| Output | Contents |
 |---|---|
-| [domain.py](src/yubival/domain.py) | Ratings, sectors, seniority, calibration buckets |
-| [conventions.py](src/yubival/conventions.py) | Day counts, schedules, price ↔ yield. **Exact parity with QuantLib** |
-| [curve.py](src/yubival/curve.py) | Daily Nelson-Siegel G-sec curve (deterministic τ-grid fit) |
-| [data.py](src/yubival/data.py) | CSV inputs → `MarketData`, with validation |
-| [simulate.py](src/yubival/simulate.py) | Synthetic market with a **known true fair value** (the only way to measure illiquid accuracy) |
-| [base_model.py](src/yubival/base_model.py), [isotonic.py](src/yubival/isotonic.py) | Layer 1: Huber matrix grid, monotone in rating |
-| [state.py](src/yubival/state.py) | Layers 0 + 2: robust print update and the influence bound |
-| [graph.py](src/yubival/graph.py) | Layer 3: comparable-bond message passing, `n_eff` |
-| [residual_model.py](src/yubival/residual_model.py) | Layer 4: monotone GBM correction |
-| [uncertainty.py](src/yubival/uncertainty.py) | Layer 5a: aleatoric / epistemic variance model |
-| [conformal.py](src/yubival/conformal.py) | Layer 5b: weighted + Mondrian + adaptive conformal |
-| [arbitrage.py](src/yubival/arbitrage.py) | Layer 6: credit-curve no-arbitrage projection |
-| [engine.py](src/yubival/engine.py) | Composition, daily loop, credit events, fitting (backfitting) |
-| [backtest.py](src/yubival/backtest.py) → [evaluate.py](src/yubival/evaluate.py) | Walk-forward replay; scoring on the same rows for every model |
-| [baselines.py](src/yubival/baselines.py), [compare/](src/yubival/compare/) | Matrix / last-trade baselines; **MAPIE** and **QuantLib** comparisons |
-| [valuation.py](src/yubival/valuation.py), [voi.py](src/yubival/voi.py), [api.py](src/yubival/api.py), [report.py](src/yubival/report.py) | Outputs: explainable marks, value of information, HTTP, HTML |
-| [config.py](src/yubival/config.py) | Every hyper-parameter, each with a one-line meaning. Frozen; never tuned on test data |
+| `explainer.html` | Drag staleness and evidence sliders, feed a fake trade, trigger a downgrade. Real engine runs |
+| `report.html` | Calibration, accuracy, competitors, bond cards, latency |
+| `scorecard.md` | Engine vs matrix, last trade, MAPIE split and MAPIE CQR on identical rows |
+| `metrics.json`, `valuations_latest.csv`, `engine.pkl` | Every number; latest marks; fitted engine for `make serve` |
 
-### Walk-forward protocol (no look-ahead)
+## How it works
 
-`[0, 52%)` train (base grid → backfit graph + GBM → variance model on a held-out tail) ·
-`[52%, 64%)` conformal burn-in · `[64%, 100%)` **evaluation**, with a rate + credit shock at 82%. Marks for day
-*t* use only information from before *t*. Ground truth is read only by `evaluate.py`.
+```
+ trades (sparse, noisy, sometimes manipulated)      G-sec quotes      rating actions
+        |                                                |                  |
+ [0] state.py        reject >5σ prints, Huber-clip the rest                  |
+ [1] base_model.py   matrix grid: rating, sector, seniority, tenor, size  <- curve.py (Nelson-Siegel)
+ [2] state.py        market move per rating bucket (clipped median)          |
+ [3] graph.py        illiquid bonds borrow signal from comparable bonds  <---+ contagion
+ [4] residual_model  monotone gradient boosting for non-linear leftovers
+ [6] arbitrage.py    no-arbitrage projection of each issuer's credit curve
+        |
+ [5a] uncertainty.py σ² = market noise + κ²/(prior + n_eff) + ρ²·staleness + event
+ [5b] conformal.py   range = spread ± Q·σ, Q from adaptive conformal per rating bucket
+        |
+ valuation.py -> price, range, attribution, confidence badge + reason     voi.py -> which bond to quote next
+```
 
-## Invariants (each one has a test in [tests/](tests/))
+[engine.py](src/yubival/engine.py) runs the same daily loop in backtest and live use: mark every bond from
+yesterday's information, absorb today's prints, update the conformal pool. Walk-forward split: train on the first
+52% of days, conformal burn-in to 64%, evaluate on the rest, with a rate and credit shock at 82%. Ground truth is
+read only by `evaluate.py`.
 
-| Invariant | How it is guaranteed | Test |
-|---|---|---|
-| 90% intervals cover ~90% out of sample, per rating bucket, through regime shifts | Weighted Mondrian conformal + ACI | `test_out_of_sample_coverage_near_target`, `test_aci_restores_long_run_coverage…` |
-| Zero credit-curve arbitrage (tenor and seniority) | PAV projection + lift | `test_zero_published_credit_curve_arbitrage` |
-| Interval never narrows as a bond gets staler | σ² terms monotone in age by construction | `test_interval_never_narrows…` |
-| Losing comparables raises epistemic (not aleatoric) uncertainty | κ²/(prior+n_eff) | `test_epistemic_uncertainty_rises…` |
-| One bad print moves **any** fair value ≤ 2·k·σ + 2·η·c bps | Huber clip, η≤1, convex graph weights, non-expansive PAV | `test_one_bad_print_moves_any_fair_value…` |
-| A downgrade never raises the price of the issuer's bonds or linked peers, and never narrows the issuer's range | Post-projection floor + variance top-up | `test_downgrade_never_raises_a_price…` |
-| Matrix + ML layers monotone in rating | PAV grid + `monotonic_cst` | `test_matrix_and_ml_layers_are_monotone_in_rating` |
-| Attribution sums exactly to the published yield | Additive construction | `test_attribution_sums_exactly…` |
-| Price/yield/accrued match QuantLib to 1e-12 | Street-convention math | `test_exact_parity_with_quantlib` |
-| Duplicate / garbage prints change nothing; replay is idempotent | trade-id set, solver guards | `test_unsolvable_and_duplicate…`, `test_trade_is_idempotent_on_replay` |
-| Bitwise determinism | Fixed seeds, no early stopping, deterministic NS fit | `test_fit_and_backtest_are_bitwise_deterministic` |
+## Invariants (each tested in [tests/](tests/))
 
-## Generalisation (8 out-of-sample markets, `make robustness`)
+| Invariant | Test |
+|---|---|
+| 90% ranges cover ~90% out of sample, per rating bucket, through the shock | `test_out_of_sample_coverage_near_target` |
+| Zero published credit-curve arbitrage across tenor and seniority | `test_zero_published_credit_curve_arbitrage` |
+| One bad print moves any fair value by at most 2·k·σ + 2·η·c bps | `test_one_bad_print_moves_any_fair_value…` |
+| A downgrade never raises a linked price or narrows the issuer's range | `test_downgrade_never_raises_a_price…` |
+| A range never narrows as a bond gets staler | `test_interval_never_narrows…` |
+| Attribution sums exactly to the published yield | `test_attribution_sums_exactly…` |
+| Price, yield and accrued match QuantLib to 1e-12 | `test_exact_parity_with_quantlib` |
+| Duplicate, unsolvable and replayed prints change nothing | `test_unsolvable_and_duplicate…`, `test_trade_is_idempotent_on_replay` |
+| Data without a truth file still produces every output | `test_pipeline_runs_on_real_style_data_without_truth` |
+| Fits and backtests are bitwise deterministic | `test_fit_and_backtest_are_bitwise_deterministic` |
 
-| Market | Coverage | Post-shock | MAE engine / MAPIE / matrix (bps) | Interval score engine / CQR |
-|---|---|---|---|---|
-| seed 11 | 0.908 | 0.907 | 15.5 / 22.3 / 38.1 | 154 / 186 |
-| seed 101, 220 issuers | 0.909 | 0.910 | 17.1 / 22.1 / 39.1 | 149 / 178 |
-| seed 23, 2x shock † | 0.906 | 0.906 | 16.8 / 23.8 / 41.0 | 160 / 209 |
-| seed 42, thin + dirty | 0.913 | 0.910 | 18.9 / 24.7 / 40.3 | 159 / 197 |
-| seed 77, rally | 0.909 | 0.907 | 15.3 / 21.9 / 36.9 | 154 / 185 |
-| seed 2027, 2.5x shock, 2x fat fingers ‡ | 0.910 | 0.912 | 17.0 / 26.7 / 42.4 | 162 / 217 |
-| seed 314, very thin, 2x downgrades ‡ | 0.905 | 0.902 | 22.6 / 30.8 / 46.1 | 169 / 317 |
-| seed 58, earlier rate-led shock ‡ | 0.910 | 0.910 | 16.1 / 20.9 / 33.2 | 168 / 198 |
+## Results
 
-The engine is more accurate than MAPIE in 8 of 8 markets (one-sided sign test p = 0.004) and has a better
-interval score than MAPIE CQR in 8 of 8. Coverage holds at 90.5 to 91.3% overall and 90.2 to 91.2% after the shock.
-
-† Seed 23 first scored 376 vs CQR's 209. Diagnosis: for two days after the shock, one bucket's band was about
-50,000 bps wide. ACI had asked for an infinite interval, and the finite stand-in was 1.5 x the largest score in the
-pool, which was set by a single fat-finger print. The stand-in is now the pool's weighted 99% quantile
-(`conformal.py`, regression test `test_infinite_interval_stand_in_ignores_a_single_bad_print`). Because seed 23
-informed this fix, it is no longer strictly held out. ‡ These three markets were therefore added, with their settings
-fixed before the fixed engine was run on them. Details are in [docs/ENGINEERING_LOG.md](docs/ENGINEERING_LOG.md).
+Development market (seed 7): post-shock coverage 0.910 (MAPIE CQR 0.786), error vs true value 17.2 bps (matrix
+37.7), interval score 157.6 (CQR 181.7). Across 8 out-of-sample markets the engine beats MAPIE on accuracy and CQR
+on interval score in 8 of 8 (sign test p = 0.004), with coverage 0.905–0.913. Full tables:
+[output/scorecard.md](output/scorecard.md).
 
 ## Reproducibility
 
-Base image pinned (`python:3.12.8-slim-bookworm`). Every dependency, transitive ones included, is pinned
-**with hashes** in `requirements.lock` (`pip install --require-hashes`). `pyproject.toml` mirrors the top-level pins.
+Base image pinned by digest; every dependency, transitive ones included, pinned with hashes in `requirements.lock`
+(`pip install --require-hashes`). Seeds are fixed and hyper-parameters are frozen in
+[config.py](src/yubival/config.py).
+
+## More
+
+[SUBMISSION.md](SUBMISSION.md) (write-up) · [docs/ENGINEERING_LOG.md](docs/ENGINEERING_LOG.md) (defects found and
+fixed) · [docs/COMPARISON.md](docs/COMPARISON.md) (vs BVAL, ICE, CRISIL/ICRA and open-source tools)

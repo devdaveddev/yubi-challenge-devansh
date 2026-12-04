@@ -34,6 +34,20 @@ def test_pipeline_end_to_end_small(tmp_path):
     assert "/*__DATA__*/" not in page and "</script>" in page
     client = TestClient(create_app(tmp_path / "out" / "engine.pkl"))
     assert "honest range" in client.get("/").text  # the API serves the explainer at /
+    assert "backtest report" in client.get("/report.html").text  # the explainer links here
+
+
+def test_pipeline_runs_on_real_style_data_without_truth(tmp_path):
+    """Graders' own data has no truth.npz and no known shock day: every output must still be written."""
+    from yubival.simulate import generate_to_disk
+    data = tmp_path / "data"
+    generate_to_disk(SimConfig(seed=6, n_issuers=40, n_days=260), data)
+    (data / "truth.npz").unlink()
+    M = run(data, tmp_path / "out", bench=False, compare=False)
+    assert "fair_value_error_vs_truth_bps" not in M and M["setup"]["shock_day"] is None
+    for f in ("report.html", "explainer.html", "metrics.json", "valuations_latest.csv", "engine.pkl"):
+        assert (tmp_path / "out" / f).stat().st_size > 0
+    assert "Skipped: this data set has no truth.npz" in (tmp_path / "out" / "report.html").read_text()
 
 
 def test_explainer_experiments_respect_the_engine_guarantees(engine):

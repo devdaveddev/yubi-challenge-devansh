@@ -33,7 +33,7 @@ Most Indian corporate bonds rarely trade but need a daily fair price with an hon
 - **Stack:** NumPy, SciPy sparse, scikit-learn; vectorised repricing; block-diagonal graph costs Σn_s², not n².
 
 ## 5. Invariants, Concurrency & Edge Conditions
-**Invariants (65 tests):**
+**Invariants (66 tests):**
 - No credit-curve inversion by tenor or seniority: 0 published violations (4,336 raw).
 - One print moves a mark by at most 2·k_clip·σ + 2·η·c_mkt.
 - A downgrade never raises a price or shrinks a range.
