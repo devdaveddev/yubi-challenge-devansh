@@ -21,6 +21,7 @@ from .data import read_market
 from .engine import ValuationEngine
 from .evaluate import evaluate
 from .explainer import write_explainer
+from .scorecard import render as render_scorecard
 from .report import render
 from .simulate import SimConfig, generate_to_disk, load_truth
 from .valuation import value_bond
@@ -97,6 +98,8 @@ def run(data_dir: Path, out_dir: Path, sim: SimConfig | None = None, cfg: Engine
     (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=float))
     (out_dir / "report.html").write_text(render(metrics, series, cards[:6], voi, bench_res), encoding="utf-8")
     write_explainer(engine, metrics, out_dir)  # newcomer page: experiments run on copies of the engine
+    if (out_dir / "robustness.json").exists():  # competitor scorecard needs the out-of-sample markets too
+        (out_dir / "scorecard.md").write_text(render_scorecard(metrics, json.loads((out_dir / "robustness.json").read_text())))
     with open(out_dir / "engine.pkl", "wb") as f:
         pickle.dump(engine, f)
     _step(f"wrote {out_dir}/explainer.html, report.html, metrics.json, valuations_latest.csv, engine.pkl", t0)

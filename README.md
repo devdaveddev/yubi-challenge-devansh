@@ -16,6 +16,7 @@ Outputs land in `output/`:
 |---|---|
 | `explainer.html` | **Start here.** Interactive page for newcomers: drag staleness/evidence sliders and watch the range move, feed a fake trade, trigger a downgrade. All numbers come from real engine runs |
 | `report.html` | Charts and tables: calibration, accuracy vs truth, competitors, bond cards, value of information, latency |
+| `scorecard.md` | Competitor scorecard: engine vs matrix, last trade, MAPIE split and MAPIE CQR on identical rows, plus 8 out-of-sample markets |
 | `metrics.json` | Every number in the write-up, machine-readable |
 | `valuations_latest.csv` | Latest mark for every bond: price, range, confidence badge, reason |
 | `engine.pkl` | Fitted engine, served by `make serve` |
@@ -23,7 +24,7 @@ Outputs land in `output/`:
 Other entry points:
 
 ```bash
-make test         # 64 unit / invariant / API tests (in Docker)
+make test         # 65 unit / invariant / API tests (in Docker)
 make robustness   # rerun on 8 out-of-sample markets (new seeds, 2x shock, rally, thinner + dirtier, bigger), ~8 min
 make serve        # HTTP API on :8000  ->  / (explainer), /bonds/{id}, /bonds/{id}/card, /voi, POST /trades, POST /rating-actions
 make local-setup local-run local-test   # same pinned env without Docker (uv)

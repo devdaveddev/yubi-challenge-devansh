@@ -65,6 +65,9 @@ def main(out: Path = Path("output")) -> list[dict]:
     out.mkdir(parents=True, exist_ok=True)
     (out / "robustness.json").write_text(json.dumps({"markets": rows, "summary": summary}, indent=2))
     print(json.dumps(summary))
+    if (out / "metrics.json").exists():
+        from .scorecard import main as write_scorecard
+        write_scorecard(out)
     keys = list(rows[0].keys())
     print("\n" + " | ".join(keys))
     for r in rows:

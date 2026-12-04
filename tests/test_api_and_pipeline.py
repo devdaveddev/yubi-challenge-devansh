@@ -49,3 +49,21 @@ def test_explainer_experiments_respect_the_engine_guarantees(engine):
     for b in D["bonds"]:  # the page's price table is centred on the published price
         g = b["price_grid"]
         assert abs(g["prices"][g["offsets_bps"].index(0)] - b["card"]["fair_clean_price"]) < 1e-3
+
+
+def test_competitor_scorecard_matches_its_sources(tmp_path):
+    """The scorecard only restates pipeline outputs: its win counts must agree with the raw JSON."""
+    import json
+    from yubival.scorecard import out_of_sample_summary, render
+    M = {"coverage": {"post_shock": 0.91}, "interval_score_bps": {"engine": 150.0},
+         "fair_value_error_vs_truth_bps": {"universe_MAE_all_bonds": 17.0}, "interval_width_bps": {"mean": 110.0},
+         "baselines": {"mapie_cqr": {"coverage_post_shock": 0.78, "interval_score_bps": 180.0,
+                                     "universe_MAE_vs_truth_bps": 21.0, "interval_width_bps": 100.0}}}
+    row = dict(seed=1, coverage_post_shock=0.91, engine_MAE_truth=17.0, mapie_MAE_truth=21.0, matrix_MAE_truth=40.0,
+               mapie_cqr_coverage_post_shock=0.78, engine_interval_score=150.0, mapie_cqr_interval_score=180.0)
+    worse = {**row, "seed": 2, "engine_MAE_truth": 25.0, "engine_interval_score": 200.0}
+    R = {"markets": [row, worse], "summary": {"sign_test_p_one_sided": 0.75}}
+    s = out_of_sample_summary(R)
+    assert (s["mae_wins_vs_mapie"], s["is_wins_vs_cqr"], s["mae_wins_vs_matrix"]) == (1, 1, 2)
+    text = render(M, R)
+    assert "wins **3 of 3**" in text and "1/2 markets" in text

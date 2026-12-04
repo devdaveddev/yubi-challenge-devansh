@@ -8,11 +8,11 @@ We cannot run these services. This comparison is drawn from their public methodo
 |---|---|---|---|---|
 | Core method for non-traded bonds | "Observed Comparables": comparable bonds, issuer and sector curves | System + human evaluators on comparables and curves | Waterfall: VWAY of primary/secondary trades → benchmark rating×tenor matrix + similar-issuer adjustment → polling | Matrix grid → market factor → **comparable-bond graph** → monotone ML correction → credit-curve no-arb |
 | What the "confidence" output is | **BVAL Score 1–10**: amount and consistency of inputs. Bloomberg: *"not a statement of accuracy … or an indicator of confidence in the BVAL Price"*; max 5 without direct observations | Evaluator judgement and transparency fields | No statistical band; outlier and liquidity rules decide which trades count | **A 90% price range with measured, guaranteed coverage**, split into *market noise* vs *data gap*, with a one-line reason |
-| Calibrated through regime shifts | n/a (score, not a probability) | n/a | n/a | Adaptive conformal: coverage 0.89–0.90 after a rate + credit shock, on 3 unseen markets |
+| Calibrated through regime shifts | n/a (score, not a probability) | n/a | n/a | Adaptive conformal: post-shock coverage 0.902–0.912 across 8 out-of-sample markets |
 | Manipulated / off-market prints | Filtering and cleansing of contributor data | Evaluator review | Outlier criteria tied to liquidity | 5σ rejection + Huber clip, with a **proven per-print influence bound** |
 | Rating action / contagion | Curves update | Evaluator action | Market-event adjustments to similar issuers | Automatic graph contagion + **guarantee**: a downgrade never raises a linked bond's price or narrows its range |
 | Tells the desk what to do next | — | — | Polling when data is thin | **Value of information**: ranks bonds where one fresh quote cuts book-wide uncertainty most |
-| Cost / openness | Licensed terminal / data feed | Licensed | Licensed (MF industry) | Open code, runs in under 2 min on a laptop |
+| Cost / openness | Licensed terminal / data feed | Licensed | Licensed (MF industry) | Open code; cold Docker build + run in under 3 min on a laptop |
 
 Sources: Bloomberg BVAL product page and "Demystifying the BVAL Score" (bloomberg.com/professional);
 ICE Continuous Evaluated Pricing page (ice.com); CRISIL *Security level valuation for Corporate Bonds* methodology (crisil.com).
@@ -35,8 +35,8 @@ All use the same train / calibration / evaluation windows.
 | **MAPIE CQR** | Same features, conformalized quantile regression |
 | **QuantLib** 1.38 | Reference library for the fixed-income math (parity test, not a valuation competitor) |
 
-Results: see `output/metrics.json` → `baselines`, `significance_universe_MAE_diff_bps`, and the table in
-[SUBMISSION.md](../SUBMISSION.md).
+Results: see the generated scorecard [output/scorecard.md](../output/scorecard.md) (`python -m yubival.scorecard`),
+built from `output/metrics.json` and `output/robustness.json`.
 
 ### What QuantLib parity found
 Cross-checking against QuantLib caught two real bugs in our first convention code:
