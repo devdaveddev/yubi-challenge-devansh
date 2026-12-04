@@ -59,6 +59,13 @@ def create_app(engine_or_path) -> FastAPI:
             return explainer.read_text(encoding="utf-8")
         return "<p>Run <code>python -m yubival run</code> to build the explainer, or see <a href='/docs'>/docs</a>.</p>"
 
+    @app.get("/report.html", response_class=HTMLResponse)
+    def report():
+        page = explainer.with_name("report.html") if explainer is not None else None
+        if page is None or not page.exists():
+            raise HTTPException(404, "run `python -m yubival run` to build the report")
+        return page.read_text(encoding="utf-8")
+
     @app.get("/health")
     def health():
         return {"status": "ok", "as_of": engine.md.dates[engine.day].isoformat(), "bonds": engine.md.n_bonds}

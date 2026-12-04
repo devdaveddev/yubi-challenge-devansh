@@ -27,10 +27,24 @@ p{margin:0 0 12px;max-width:68ch}
 .band+.band{border-top:1px solid var(--rule)}
 .lede{font-size:17px;color:var(--mute)}
 .top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.kpi{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
-.kpi b{display:block;font:500 clamp(26px,3vw,34px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
-.kpi span{font-size:14px;color:var(--mute)}
+.bar{padding:14px max(5vw,16px);border-bottom:1px solid var(--rule)}
+.bar .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 24px}
+.bar b{font:500 18px "Space Grotesk",sans-serif;letter-spacing:-.01em}
+.bar nav{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:15px}
+a{color:inherit;text-decoration-color:var(--pink);text-decoration-thickness:2px;text-underline-offset:4px}
+a:hover{color:var(--pink)}a:focus-visible{outline:3px solid var(--pink);outline-offset:2px;border-radius:2px}
+/* the hero's companion: a dealer's ticket stub, perforated top and bottom */
+.ticket{background:var(--panel);padding:22px 22px 24px;filter:drop-shadow(0 1px 0 var(--rule)) drop-shadow(0 -1px 0 var(--rule));
+  --perf:radial-gradient(circle 5px at 50% 0,#0000 96%,#000);
+  -webkit-mask:var(--perf) top/14px 51% repeat-x,radial-gradient(circle 5px at 50% 100%,#0000 96%,#000) bottom/14px 51% repeat-x;
+  mask:var(--perf) top/14px 51% repeat-x,radial-gradient(circle 5px at 50% 100%,#0000 96%,#000) bottom/14px 51% repeat-x}
+.ticket p{font-size:14px;color:var(--mute);margin:0 0 10px;padding-bottom:10px;border-bottom:1px dashed var(--rule)}
+.tk{display:flex;align-items:baseline;gap:10px;padding:7px 0}
+.tk span{font-size:15px}.tk small{display:block;color:var(--mute);font-size:13px}
+.tk i{flex:1;border-bottom:2px dotted var(--rule);transform:translateY(-5px)}
+.tk b{font:500 clamp(24px,2.6vw,30px)/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk b.ok{color:var(--teal)}
+.credit{margin-top:14px;font-size:14px;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 10px}
 .chip{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -85,18 +99,21 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px
 dt{font-weight:600}dd{margin:0;color:var(--mute);font-size:15px}
 .note{font-size:14px;color:var(--mute)}
 @media(max-width:900px){.top,.cols,.grid3{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.under{grid-template-columns:minmax(0,1fr)}.readout{order:-1}.kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi{padding:10px}.kpi span{font-size:13px}.wf{grid-template-columns:7.6em minmax(0,1fr) 3.8em;font-size:14px}.wf .val{font-size:13px}.rows{grid-template-columns:5.6em minmax(0,1fr) 4.4em;font-size:13px}.rows .num .note{display:block}.hbar{grid-template-columns:6.5em minmax(0,1fr) 3.2em}}
+@media(max-width:600px){.under{grid-template-columns:minmax(0,1fr)}.readout{order:-1}.wf{grid-template-columns:7.6em minmax(0,1fr) 3.8em;font-size:14px}.wf .val{font-size:13px}.rows{grid-template-columns:5.6em minmax(0,1fr) 4.4em;font-size:13px}.rows .num .note{display:block}.hbar{grid-template-columns:6.5em minmax(0,1fr) 3.2em}}
 @media(prefers-reduced-motion:reduce){.rows .rg,.rows .pt{transition:none}}
 </style>
 </head>
 <body>
+<header class="bar"><div class="wrap"><b>Illiquid bond pricer</b>
+  <nav aria-label="More about this project"><a href="report.html">Calibration report</a><a href="https://github.com/devdaveddev/yubi-challenge-devansh">Source code</a></nav>
+</div></header>
 <section class="band"><div class="wrap">
   <div class="top">
     <div>
       <h1>Every bond gets a price and an honest range, even when nobody trades it</h1>
       <p class="lede">Most Indian corporate bonds go weeks without a trade. This engine still prices all of them, and says how sure it is. Drag the sliders: the centre is our best price, the band is where the next real trade lands 9 times out of 10.</p>
     </div>
-    <div class="kpis" id="kpis"></div>
+    <div class="ticket" id="kpis"></div>
   </div>
   <div class="chips" role="group" aria-label="Choose a bond" id="chips"></div>
   <div class="stage">
@@ -190,6 +207,7 @@ dt{font-weight:600}dd{margin:0;color:var(--mute);font-size:15px}
     <div><dt>Comparable bond</dt><dd>A look-alike: same issuer, or same sector and a similar rating. Its trades tell us about bonds that did not trade.</dd></div>
   </dl>
   <p class="note" style="margin-top:24px" id="foot"></p>
+  <p class="credit">Built by Devansh Misra for the Yubi hiring challenge, problem 2: illiquid asset valuation and uncertainty calibration.</p>
 </div></section>
 
 <script>
@@ -209,10 +227,11 @@ const priceAt=(bd,o)=>{const g=bd.price_grid,xs=g.offsets_bps,ps=g.prices;const 
 const sig=(m,a,n)=>{const ve=m.kappa**2/(m.prior+n)+m.rho**2*Math.min(a,m.age_cap)+m.event_var;return{va:m.sigma_a**2,ve};};
 const badge=epi=>epi<D.badge_thresholds[0]?"High":epi<D.badge_thresholds[1]?"Medium":"Low";
 
-$("kpis").innerHTML=[[pct(M.coverage.overall),"of unseen trades fell inside the 90% range"],
-  [M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","average error vs true value (matrix pricing: "+M.competitors.matrix.mae.toFixed(0)+")"],
-  [String(M.no_arbitrage.credit_curve_violations_published),"arbitrage gaps published, from "+M.no_arbitrage.credit_curve_violations_before_projection.toLocaleString("en-IN")+" before the fix"]]
-  .map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+$("kpis").innerHTML=`<p>Scored on trades the engine never saw</p>`+[
+  [pct(M.coverage.overall),"Trades inside the 90% range","target 90%",true],
+  [M.mae.universe_MAE_all_bonds.toFixed(1)+" bp","Average error vs true value","matrix pricing: "+M.competitors.matrix.mae.toFixed(1)+" bp",false],
+  [String(M.no_arbitrage.credit_curve_violations_published),"Arbitrage gaps published",M.no_arbitrage.credit_curve_violations_before_projection.toLocaleString("en-IN")+" before the fix",false]]
+  .map(([b,s,sub,ok])=>`<div class="tk"><span>${esc(s)}<small>${esc(sub)}</small></span><i></i><b${ok?' class="ok"':""}>${esc(b)}</b></div>`).join("");
 
 $("chips").innerHTML=B.map((b,i)=>`<button class="chip" type="button" id="chip${i}" aria-pressed="${i===0}">${esc(b.story)}: ${esc(b.card.bond_id)}</button>`).join("");
 B.forEach((b,i)=>$("chip"+i).addEventListener("click",()=>{cur=i;loadBond();}));
