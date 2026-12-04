@@ -8,7 +8,7 @@ PY ?= .venv/bin/python
 run:            ## build + run end-to-end in Docker (data -> fit -> backtest -> compare -> report), ~1-2 min
 	$(DOCKER) build -q -t $(IMAGE) .
 	mkdir -p output
-	$(DOCKER) run --rm -v "$(CURDIR)/output:/app/output" $(IMAGE)
+	$(DOCKER) run --rm -v "$(CURDIR)/output:/app/output:z" $(IMAGE)
 
 test:           ## full invariant / unit / API test suite in Docker
 	$(DOCKER) build -q -t $(IMAGE) .
@@ -16,10 +16,10 @@ test:           ## full invariant / unit / API test suite in Docker
 
 robustness:     ## rerun on 8 out-of-sample markets, ~8 min
 	$(DOCKER) build -q -t $(IMAGE) .
-	$(DOCKER) run --rm -v "$(CURDIR)/output:/app/output" $(IMAGE) python -m yubival.robustness output
+	$(DOCKER) run --rm -v "$(CURDIR)/output:/app/output:z" $(IMAGE) python -m yubival.robustness output
 
 serve:          ## HTTP API on :8000 over the engine fitted by `make run`
-	$(DOCKER) run --rm -p 8000:8000 -v "$(CURDIR)/output:/app/output" $(IMAGE) python -m yubival serve --engine output/engine.pkl
+	$(DOCKER) run --rm -p 8000:8000 -v "$(CURDIR)/output:/app/output:z" $(IMAGE) python -m yubival serve --engine output/engine.pkl
 
 local-setup:    ## same pinned environment without Docker (needs uv)
 	uv venv --python 3.12 .venv && uv pip sync --python .venv/bin/python requirements.lock
