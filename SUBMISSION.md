@@ -1,8 +1,8 @@
 **Submission Header:** Problem 2 – Illiquid Asset Valuation & Uncertainty Calibration  
-**Candidate Name:** [Full Name]  
-**Institution & Roll Identifier:** VIT | [Roll Number]  
+**Candidate Name:** Devansh Misra  
+**Institution & Roll Identifier:** VIT | 23BCE7671  
 **GitHub Repository Link:** https://github.com/devdaveddev/yubi-challenge-devansh  
-**Target Commit Hash:** [SHA]
+**Target Commit Hash:** d8cf14b
 
 ## 1. Problem Definition
 Most Indian corporate bonds rarely trade but need a daily fair price with an honest range: narrow with recent evidence, wide without, surviving bad prints, downgrades and regime shifts.
@@ -33,7 +33,7 @@ Most Indian corporate bonds rarely trade but need a daily fair price with an hon
 - **Stack:** NumPy, SciPy sparse, scikit-learn; vectorised repricing; block-diagonal graph costs Σn_s², not n².
 
 ## 5. Invariants, Concurrency & Edge Conditions
-**Invariants (64 tests):**
+**Invariants (65 tests):**
 - No credit-curve inversion by tenor or seniority: 0 published violations (4,336 raw).
 - One print moves a mark by at most 2·k_clip·σ + 2·η·c_mkt.
 - A downgrade never raises a price or shrinks a range.
@@ -73,7 +73,7 @@ Most Indian corporate bonds rarely trade but need a daily fair price with an hon
 - Graph already scales: 0.40 s at 5k bonds (dense: 8.8 s, 1.3 GB).
 
 ## 8. AI Assistance Audit Log
-**Tools:** Kimi 2.5 (code); Qwen and [Gemma/Gemini], custom open-weights models run locally (planning, research); Claude Opus 5.5 via Claude Code (final phase: optimisation, evaluation, UI, docs).
+**Tools:** Kimi 2.5 (code); Qwen and Gemma, custom open-weights models run locally (planning, research); Claude Opus 5.5 via Claude Code (final phase: optimisation, evaluation, UI, docs).
 
 **Flawed AI output, diagnosed and fixed:**
 1. **Day-count conventions** (`conventions.py`): random-bond parity against QuantLib 1.38 exposed two bugs: the 30/360 broken first period was counted from settlement instead of *full period − accrued*, and month-end clamping (Nov-29 → Feb-28) was misread as an irregular stub. Fixed; price, accrued and yield now agree to < 1e-12.
