@@ -1,4 +1,4 @@
-# yubi-challenge — Problem 2: Illiquid Asset Valuation & Uncertainty Calibration
+# yubi-challenge Problem 2: Illiquid Asset Valuation & Uncertainty Calibration
 
 Prices Indian corporate bonds that rarely trade. Every price comes with a 90% range checked against trades the
 model never saw, a line-by-line breakdown of where the price comes from, and a proven cap on how far one bad trade
