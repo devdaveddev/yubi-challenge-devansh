@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Illiquid Bond Valuation: Project Summary</title>
+<title>Pricing bonds that rarely trade</title>
 <style>
 @page{size:A4;margin:16mm 15mm 16mm 15mm}
 *{box-sizing:border-box}
@@ -29,237 +29,156 @@ pre{font-family:"DejaVu Sans Mono",Consolas,monospace;font-size:8.2pt;line-heigh
 .note{color:#44606b;font-size:9pt}
 .eq{font-family:"DejaVu Serif",Georgia,serif;font-size:10.5pt;text-align:center;margin:6px 0 8px}
 </style></head><body>
-
 <div class="cover">
-<h1>Pricing bonds that do not trade, with ranges you can trust</h1>
-<div class="sub">Yubi engineering challenge · Problem 2: Illiquid Asset Valuation &amp; Uncertainty Calibration<br>
-Project summary: problem, approach, methodology, code and results</div>
+<h1>Pricing bonds that rarely trade, with ranges you can trust</h1>
+<div class="sub">Yubi engineering challenge, Problem 2 (illiquid asset valuation and uncertainty calibration)<br>
+Devansh Misra</div>
 </div>
 
 <div class="kpis">
-<div class="kpi"><b>90.9%</b><span>of 10,504 unseen trades fell inside the 90% range (target 90%)</span></div>
-<div class="kpi"><b>17.2 bps</b><span>average error vs true value; matrix pricing 37.7, MAPIE 21.4</span></div>
-<div class="kpi"><b>0</b><span>arbitrage violations published (4,336 before the projection)</span></div>
-<div class="kpi"><b>8 / 8</b><span>out-of-sample markets where the engine beats MAPIE on accuracy (p = 0.004)</span></div>
+<div class="kpi"><b>90.9%</b><span>of 10,504 trades the engine never saw landed inside its 90% range</span></div>
+<div class="kpi"><b>17.2 bps</b><span>average error against the true value, versus 37.7 for matrix pricing and 21.4 for MAPIE</span></div>
+<div class="kpi"><b>0</b><span>published prices that contradict each other, down from 4,336 before the fix</span></div>
+<div class="kpi"><b>8 of 8</b><span>unseen test markets where the engine is more accurate than MAPIE (p = 0.004)</span></div>
 </div>
 
 <h2>1. The problem</h2>
-<p><b>Brief (verbatim):</b> "Develop an inference engine to price non-actively traded fixed-income instruments, outputting point estimates accompanied by rigorous, mathematically sound confidence metrics."</p>
-<p>Most Indian corporate bonds trade a few times a year. A platform like Yubi still has to show a fair price for every one of them, every day: for marketplace listings, collateral, portfolio marks and investor statements. That raises three questions.</p>
-<ol>
-<li><b>Point estimate.</b> What is this bond worth today, when its last trade is weeks old or it has never traded?</li>
-<li><b>Honest uncertainty.</b> How wrong could that price be? A "confidence metric" is only useful if it is <i>calibrated</i>: when we say 90%, about 90% of real outcomes must land inside.</li>
-<li><b>Robustness.</b> Thin markets are easy to distort. One fat-finger or manipulated trade must not drag prices, and credit events (downgrades) must flow through immediately and consistently.</li>
-</ol>
-<p>The challenge also mandates one-command execution under 3 minutes, strict dependency pinning, invariant tests, and generalisation to out-of-sample data with no hard-coding.</p>
+<p>Most Indian corporate bonds trade only a few times a year. A platform like Yubi still has to show a fair price for every one of them, every day, for listings, collateral and investor statements. Three questions matter.</p>
+<ul>
+<li><b>What is the bond worth today</b>, when its last trade is weeks old or it has never traded at all?</li>
+<li><b>How wrong could that price be?</b> A range is only useful if it is honest. When we say 90%, about 9 in 10 real trades should land inside it.</li>
+<li><b>Can one bad trade push the price around?</b> Thin markets are easy to distort. A typo or a fake trade must not move prices much, and a rating downgrade must show up straight away.</li>
+</ul>
 
-<h3>What existing tools do, and the gap</h3>
+<h3>What exists today</h3>
 <table>
-<tr><th>Tool</th><th>What it gives</th><th>Gap</th></tr>
-<tr><td>Bloomberg BVAL</td><td>Price plus a 1 to 10 "BVAL Score" for the amount of market data behind it</td><td>Bloomberg states the score is not a statement of accuracy or an indicator of confidence</td></tr>
-<tr><td>ICE Continuous Evaluated Pricing</td><td>Evaluated prices, with a sense of data density</td><td>No calibrated interval</td></tr>
-<tr><td>CRISIL / ICRA (India)</td><td>Waterfall: traded yield, then benchmark matrix, then similar-issuer adjustment, then polling</td><td>A single number, no stated uncertainty band</td></tr>
-<tr><td>MAPIE (open-source conformal)</td><td>Calibrated intervals for any ML model</td><td>Generic: no bond conventions, no comparables, no credit events; its coverage collapses after a market shock (77 to 79%)</td></tr>
+<tr><th>Tool</th><th>What it gives</th><th>What is missing</th></tr>
+<tr><td>Bloomberg BVAL</td><td>A price and a 1 to 10 score for how much data sits behind it</td><td>Bloomberg says the score is not a measure of accuracy</td></tr>
+<tr><td>ICE evaluated pricing</td><td>Evaluated prices for a huge range of bonds</td><td>No range you can check</td></tr>
+<tr><td>CRISIL and ICRA</td><td>A price built from trades, then similar bonds, then dealer polls</td><td>One number with no stated range</td></tr>
+<tr><td>MAPIE (open source)</td><td>Ranges around any machine learning model</td><td>Knows nothing about bonds, and after a market shock its ranges hold only 77 to 79% of trades</td></tr>
 </table>
 
-<h2 class="pb">2. Our approach in one picture</h2>
-<p>A layered model. Each layer is one small, testable file, and each explains a piece of the yield, so the price can be decomposed exactly.</p>
-<pre>
- trades (sparse, noisy, sometimes manipulated)        G-sec quotes          rating actions
-        |                                                  |                      |
- [0] robust filter   reject &gt; 5σ, Huber-clip the rest      |                      |
-        |                                                  v                      |
- [1] matrix grid     rating + sector + seniority + tenor + size   &lt;- Nelson-Siegel G-sec curve
- [2] market factor   per rating bucket (clipped median of the day's surprises)    |
- [3] comparables     sparse graph: an illiquid bond borrows signal from peers &lt;---+ contagion
- [4] ML correction   monotone gradient boosting for non-linear liquidity effects
- [6] no-arbitrage    project each issuer's CREDIT curve (isotonic regression)
-        |
- [5a] uncertainty    σ² = market noise(bucket) + κ²/(prior + n_eff) + ρ²·staleness + event
- [5b] conformal      range = spread ± Q·σ,  Q = weighted, per-rating-bucket, adaptive (ACI)
-        |
-   price, 90% range, attribution waterfall, confidence badge + plain-English reason,
-   value of information ("which bond should we get a quote on next?")
-</pre>
-
-<h3>User journey</h3>
+<h2>2. How it works</h2>
+<p>The engine builds each price in small steps. Each step lives in one file and adds one piece of the yield, so every price can be traced line by line.</p>
 <ol>
-<li>An analyst or investor opens a bond. They see the fair clean price, a 90% price range, a High / Medium / Low confidence badge and one sentence on <i>why</i> ("Mostly a data gap: last traded 30 days ago...").</li>
-<li>They expand the waterfall: G-sec yield + rating + sector + seniority + tenor + size + market move + comparables + events + ML correction + no-arbitrage adjustment = published yield, exactly.</li>
-<li>When a trade arrives (<code>POST /trades</code>) it is validated, filtered and absorbed; the bond and its peers reprice in about 16 ms.</li>
-<li>When a rating action arrives (<code>POST /rating-actions</code>) the issuer reprices, linked peers move in sympathy, and every affected range widens.</li>
-<li>The desk asks <code>/voi</code> which bond to request a quote on, so one call sharpens the most prices.</li>
+<li>Start from the government bond yield for the same maturity.</li>
+<li>Add the usual extra yield for the bond&#39;s rating, sector, seniority, maturity and issue size.</li>
+<li>Move every bond with the market each day, even the ones that did not trade.</li>
+<li>Borrow evidence from look-alike bonds. A bond that has not traded learns from recent trades of the same issuer and of similar issuers.</li>
+<li>Let a small machine learning model fix patterns the simple steps miss, such as liquidity effects.</li>
+<li>Make sure an issuer&#39;s prices never contradict each other, so a longer or more junior bond never yields less than it should.</li>
 </ol>
+<p>Then the engine sizes the range. It splits its doubt into two parts. <b>Market noise</b> is the wobble you would see even with perfect data. <b>Data gap</b> is the extra doubt because the evidence is old or thin. The data gap grows the longer a bond goes without trading and shrinks when look-alikes trade. Finally the engine checks its ranges against every new trade and widens or narrows them so that 9 in 10 trades keep landing inside, for each rating group separately, and quickly again after a crash.</p>
 
-<h2>3. Methodology</h2>
-<h3>3.1 Bond mathematics (exact)</h3>
+<h3>What a user sees</h3>
 <ul>
-<li>Day counts ACT/365F, 30/360 and ACT/ACT ISDA; backward schedules with a short first stub; street convention for the broken first period.</li>
-<li>Yield convention: annual compounding as in SEBI XIRR disclosures. Price to yield by Newton, with Brent on (−50%, 500%) as a fallback.</li>
-<li><b>Verified against QuantLib 1.38</b> on random bonds: clean price &lt; 1e-12, accrued &lt; 1e-14, yield &lt; 1e-13. The parity check found two real bugs in our first version (30/360 broken period, month-end clamping read as a stub), both fixed.</li>
-<li>G-sec curve: Nelson-Siegel fitted daily on a fixed τ grid, so the fit is deterministic. If fewer than 4 quotes exist, the previous curve carries forward.</li>
+<li>A fair price, a 90% range, a High, Medium or Low badge, and one sentence on why, such as &quot;mostly a data gap, last traded 30 days ago&quot;.</li>
+<li>A breakdown of the yield that adds up exactly to the published number.</li>
+<li>When a trade arrives it is checked, and the bond and its look-alikes reprice in about 16 ms.</li>
+<li>When a bond is downgraded the issuer reprices at once, similar bonds move in sympathy, and their ranges widen.</li>
+<li>A short list of which bond to ask a quote on next, because one fresh quote sharpens many prices.</li>
 </ul>
 
-<h3>3.2 Point estimate: the layers</h3>
+<div class="box"><b>Bad trades.</b> A trade far away from our price is thrown out. A trade that is only surprising is trimmed before it counts. Together these put a hard limit on how far any single trade can move any price, and a test checks that limit on every bond. In the demo a trade 60 bps away moves our price by &#8377;0.09, while a last-trade pricer jumps &#8377;3.89.</div>
+
+<h2>3. How we tested it</h2>
+<p>Nobody knows the true price of a bond that does not trade, so accuracy cannot be measured on real data alone. We built a simulated market where the true value of every bond on every day is known, with realistic sparse trading, typos, fake trades, downgrades and a sudden rate and credit shock. Real data runs through the same code, and only the comparison with the true value is skipped.</p>
+<ul>
+<li>We replay 500 trading days. The engine learns from the first 260 and is judged on days 320 to 500, with the shock on day 410.</li>
+<li>Each morning it prices every bond using only what it knew the evening before.</li>
+<li>Every competitor is scored on exactly the same trades, picked by the simulator rather than by any model.</li>
+<li>All settings were fixed on one market and then tested on 8 markets the engine had never seen.</li>
+</ul>
+<p>The competitors are matrix pricing, last-trade pricing and two versions of MAPIE.</p>
+
+<h2>4. Results</h2>
+<h3>Main test market (516 bonds, 500 days, 26,156 trades)</h3>
 <table>
-<tr><th>Layer</th><th>Method</th><th>Why this choice</th></tr>
-<tr><td>Matrix grid</td><td>Huber IRLS regression on rating, sector, seniority, tenor and size; rating effects made monotone by pool-adjacent-violators (PAV)</td><td>The CRISIL/ICRA-style baseline, but robust to bad prints and never pricing a worse rating tighter</td></tr>
-<tr><td>Market factor</td><td>Clipped median of the day's surprises per rating bucket, scaled by η = 0.5</td><td>Moves all bonds with the market even when they did not trade; one print cannot move it</td></tr>
-<tr><td>Comparable graph</td><td>Sparse graph (same issuer: strong edges; same sector and ±1 notch: top-12 weak edges). One round of message passing gives a fair residual and <b>n_eff</b>, the effective number of recent observations</td><td>The biggest single gain: error 40.0 to 22.3 bps. n_eff then drives epistemic uncertainty</td></tr>
-<tr><td>ML correction</td><td>Gradient boosting (sklearn HistGBR) on residuals, with a monotone constraint in rating; fitted by backfitting with the graph</td><td>Captures liquidity and rating × tenor effects the grid misses, without breaking monotonicity</td></tr>
-<tr><td>No-arbitrage</td><td>PAV projection of each issuer's <i>credit</i> curve across tenor, plus a seniority lift; liquidity premium left unconstrained</td><td>Projecting the total spread hurt accuracy (16.9 vs 14.1 bps), because a small illiquid issue may rightly yield more</td></tr>
-<tr><td>Credit events</td><td>Downgrade: reprice via new rating; peers widen by β = 0.3 × their edge-weighted share; a floor after projection; extra event variance</td><td>Guarantees: no linked price rises, the issuer's range never narrows</td></tr>
-</table>
-
-<h3>3.3 Uncertainty: two sources, then calibrated</h3>
-<div class="eq">σ² = σ<sub>a</sub>²(rating bucket) + κ² / (prior + n<sub>eff</sub>) + ρ² · min(days since trade, 250) + event variance</div>
-<ul>
-<li><b>Aleatoric</b> (market noise, first term): what remains even with perfect data. <b>Epistemic</b> (data gap, the rest): shrinks with more recent evidence, grows with staleness. Parameters are fitted by maximum likelihood on a held-out slice of the training period.</li>
-<li><b>Conformal calibration</b> turns σ into a guaranteed range. Scores are normalised, |y − ŷ| / σ. Three refinements:
- <ul><li><i>Weighted</i> conformal (Barber et al., 2023): recent scores count more.</li>
- <li><i>Mondrian</i> by rating bucket: coverage holds per bucket, not only on average.</li>
- <li><i>Adaptive conformal inference</i> (Gibbs &amp; Candès, 2021): after each miss the level adjusts, restoring coverage after regime shifts.</li></ul></li>
-<li><b>Confidence badge</b> uses absolute epistemic σ (High &lt; 15 bps, Medium &lt; 25, Low above). We measured and rejected two other designs: width-based (zero "High" marks after the shock) and epistemic-share (not monotone in accuracy, a Simpson-type confound).</li>
-</ul>
-
-<h3>3.4 Robustness to bad prints</h3>
-<p>Prints more than 5σ from the mark are rejected; the rest are Huber-clipped at 2σ before they update anything. Because the clip, the market step (η ≤ 1), the convex graph weights and PAV are all non-expansive, one print can move <i>any</i> fair value by at most</p>
-<div class="eq">2 · k<sub>clip</sub> · σ + 2 · η · c<sub>mkt</sub> bps</div>
-<p>This is a provable bound, tested on every bond. In the live demo, a trade 60 bps off the mark moves our price by ₹0.09 while a last-trade pricer jumps ₹3.89.</p>
-
-<h3>3.5 Value of information</h3>
-<p>Because epistemic variance is closed-form in n_eff, the reduction from one new quote on bond k is exact: the bond's own variance falls, and every graph neighbour gains W<sub>jk</sub> effective observations. Bonds are ranked by notional-weighted variance reduction. This turns pricing into a liquidity tool: a marketplace knows where one RFQ does the most good.</p>
-
-<h2>4. Evaluation methodology</h2>
-<div class="box"><b>Why synthetic data.</b> For illiquid bonds the true value is never observed, so accuracy cannot be measured on real data. We built a simulator with a known true spread per bond per day (rating, sector, tenor, liquidity, issuer effects, rating migrations, a rate and credit shock), realistic trade sparsity and injected fat-finger and off-market prints. Real CSVs run through the same pipeline; truth-based metrics are then skipped.</div>
-<h3>Walk-forward protocol (no look-ahead)</h3>
-<ul>
-<li>Days 0 to 260 train; 260 to 320 conformal burn-in; <b>320 to 500 evaluation</b>, with a rate + credit shock on day 410.</li>
-<li>Each morning every bond is marked using only information up to the previous evening; then the day's trades are revealed. Ground truth is read only by the evaluator.</li>
-<li>Hyper-parameters frozen on the development market (seed 7), then tested on 8 out-of-sample markets (see the note on seed 23 in section 5).</li>
-</ul>
-<h3>Making the comparison fair</h3>
-<ul>
-<li><b>Same rows for every model.</b> The scoring set is "genuine prints per ground truth", chosen by no model. Scoring on our own accepted prints would flatter us.</li>
-<li>Baselines calibrated on <i>all</i> valid burn-in prints, with the same train / calibrate / test windows. Staleness is measured from raw data, not from any model's filter.</li>
-<li>Confidence intervals by <b>day moving-block bootstrap</b>, because trades on the same day are correlated; the i.i.d. Wilson interval is reported but labelled too narrow.</li>
-<li>Bonferroni correction across the four competitor comparisons; median and p90 reported, not only the mean; practical significance in rupees via modified duration.</li>
-</ul>
-<h3>Competitors</h3>
-<p>Matrix pricing (60-day median by rating, sector and tenor bucket), last trade, MAPIE split conformal and MAPIE conformalized quantile regression (CQR), both using gradient boosting on point-in-time features.</p>
-
-<h2>5. Results</h2>
-<h3>Development market (seed 7: 516 bonds, 500 days, 26,156 prints)</h3>
-<table>
-<tr><th>Model</th><th class="n">Coverage pre-shock</th><th class="n">Coverage post-shock</th><th class="n">Error vs truth (bps)</th><th class="n">Interval score</th></tr>
-<tr><td><b>This engine</b></td><td class="n"><b>0.909</b></td><td class="n"><b>0.910</b></td><td class="n"><b>17.2</b></td><td class="n"><b>157.6</b></td></tr>
-<tr><td>MAPIE CQR</td><td class="n">0.905</td><td class="n">0.786</td><td class="n">21.4</td><td class="n">181.7</td></tr>
-<tr><td>MAPIE split</td><td class="n">0.900</td><td class="n">0.772</td><td class="n">21.4</td><td class="n">192.9</td></tr>
+<tr><th>Model</th><th class="n">Before shock</th><th class="n">After shock</th><th class="n">Error (bps)</th><th class="n">Range score</th></tr>
+<tr><td><b>This engine</b></td><td class="n">0.909</td><td class="n"><b>0.910</b></td><td class="n"><b>17.2</b></td><td class="n"><b>157.6</b></td></tr>
+<tr><td>MAPIE (quantile version)</td><td class="n">0.905</td><td class="n">0.786</td><td class="n">21.4</td><td class="n">181.7</td></tr>
+<tr><td>MAPIE (basic version)</td><td class="n">0.900</td><td class="n">0.772</td><td class="n">21.4</td><td class="n">192.9</td></tr>
 <tr><td>Matrix pricing</td><td class="n">0.911</td><td class="n">0.862</td><td class="n">37.7</td><td class="n">223.2</td></tr>
 <tr><td>Last trade</td><td class="n">0.912</td><td class="n">0.778</td><td class="n">74.1</td><td class="n">702.4</td></tr>
 </table>
-<div class="two">
-<div>
+<p class="note">Before shock and after shock show the share of trades that landed inside the 90% range. Error is the average gap from the true value. The range score rewards narrow ranges and penalises trades that land outside them, so a model cannot win by making its ranges huge.</p>
 <ul>
-<li>Coverage 0.909, block-bootstrap 95% CI [0.901, 0.915]; per bucket 0.906 to 0.913; calibration curve within 0.01 at 50, 70, 80, 90, 95%.</li>
-<li>Engine beats MAPIE by 4.2 bps (Bonferroni 98.75% CI [3.0, 6.1]) on 99.4% of days; about ₹17.8 lakh of mispricing avoided per ₹100 crore book.</li>
-<li>Error by badge: High 13.5, Medium 17.7, Low 26.8 bps. The badge means something.</li>
-</ul></div>
-<div>
-<table>
-<tr><th>Ablation (error vs truth)</th><th class="n">bps</th></tr>
-<tr><td>Matrix grid only</td><td class="n">45.0</td></tr>
-<tr><td>+ market factor</td><td class="n">40.0</td></tr>
-<tr><td>+ comparables graph + events</td><td class="n">22.3</td></tr>
-<tr><td>+ ML correction</td><td class="n">17.2</td></tr>
-<tr><td>+ no-arbitrage (published)</td><td class="n">17.2</td></tr>
-</table></div>
-</div>
+<li>90.9% of trades landed inside the range, and we are 95% sure the true rate is between 90.1% and 91.5%.</li>
+<li>The engine beats MAPIE by about 4 bps on 99.4% of days, roughly &#8377;17.8 lakh of mispricing avoided per &#8377;100 crore of bonds.</li>
+<li>The badge means something. High-confidence prices are off by 13.5 bps on average, Medium by 17.7 and Low by 26.8.</li>
+</ul>
 
-<h3>Eight out-of-sample markets</h3>
+<div class="two"><div>
+<h3>What each step adds</h3>
 <table>
-<tr><th>Market</th><th class="n">Coverage</th><th class="n">Post-shock</th><th class="n">Error: engine / MAPIE / matrix</th><th class="n">Interval score: engine / CQR</th></tr>
+<tr><th>Steps switched on</th><th class="n">Error (bps)</th></tr>
+<tr><td>Starting grid only</td><td class="n">45.0</td></tr>
+<tr><td>+ daily market move</td><td class="n">40.0</td></tr>
+<tr><td>+ look-alike bonds</td><td class="n">22.3</td></tr>
+<tr><td>+ machine learning fix</td><td class="n">17.2</td></tr>
+<tr><td>+ no contradictions (published)</td><td class="n">17.2</td></tr>
+</table>
+</div><div>
+<h3>Other numbers</h3>
+<ul>
+<li>85% of planted bad trades were thrown out or trimmed.</li>
+<li>Repricing all 516 bonds takes about 16 ms, and one price about half a millisecond.</li>
+<li>The whole run takes about a minute.</li>
+<li>The look-alike network for 5,000 bonds builds in 0.4 seconds instead of 8.8.</li>
+</ul>
+</div></div>
+
+<h3>Eight markets the engine never saw</h3>
+<table>
+<tr><th>Market</th><th class="n">Inside range</th><th class="n">After shock</th><th class="n">Error, engine / MAPIE / matrix</th><th class="n">Range score, engine / MAPIE</th></tr>
 <tr><td>seed 11</td><td class="n">0.908</td><td class="n">0.907</td><td class="n">15.5 / 22.3 / 38.1</td><td class="n">154 / 186</td></tr>
 <tr><td>seed 101, 220 issuers</td><td class="n">0.909</td><td class="n">0.910</td><td class="n">17.1 / 22.1 / 39.1</td><td class="n">149 / 178</td></tr>
 <tr><td>seed 23, double shock</td><td class="n">0.906</td><td class="n">0.906</td><td class="n">16.8 / 23.8 / 41.0</td><td class="n">160 / 209</td></tr>
-<tr><td>seed 42, thinner and dirtier</td><td class="n">0.913</td><td class="n">0.910</td><td class="n">18.9 / 24.7 / 40.3</td><td class="n">159 / 197</td></tr>
+<tr><td>seed 42, thinner and messier</td><td class="n">0.913</td><td class="n">0.910</td><td class="n">18.9 / 24.7 / 40.3</td><td class="n">159 / 197</td></tr>
 <tr><td>seed 77, rally</td><td class="n">0.909</td><td class="n">0.907</td><td class="n">15.3 / 21.9 / 36.9</td><td class="n">154 / 185</td></tr>
-<tr><td>seed 2027, 2.5&times; shock, dirtier (fresh)</td><td class="n">0.910</td><td class="n">0.912</td><td class="n">17.0 / 26.7 / 42.4</td><td class="n">162 / 217</td></tr>
-<tr><td>seed 314, very thin, more downgrades (fresh)</td><td class="n">0.905</td><td class="n">0.902</td><td class="n">22.6 / 30.8 / 46.1</td><td class="n">169 / 317</td></tr>
-<tr><td>seed 58, earlier rate-led shock (fresh)</td><td class="n">0.910</td><td class="n">0.910</td><td class="n">16.1 / 20.9 / 33.2</td><td class="n">168 / 198</td></tr>
-</table>
-<div class="box pink"><b>Found and fixed on a held-out market.</b> Seed 23 first scored 376 against CQR's 209. For two days after the shock one bucket's band was about 50,000 bps wide: ACI asked for an infinite interval, and the finite stand-in was 1.5&times; the largest score in the pool, set by a single fat-finger print. The stand-in is now the pool's weighted 99% quantile, guarded by a regression test. Because seed 23 informed the fix, three fresh markets (marked "fresh") were added with their settings fixed before the fixed engine ran on them. The engine beats CQR on interval score in all 8 markets.</div>
-
-<h3>Other results</h3>
-<ul>
-<li><b>Bad prints:</b> 85% of injected bad prints neutralised (rejected or clipped).</li>
-<li><b>Latency:</b> full reprice of 516 bonds in about 16 ms; single valuation p50 0.57 ms; price-to-yield solve p50 118 µs; trade ingest + full remark p50 16 ms. Pipeline end to end about 50 s.</li>
-<li><b>Scaling:</b> the comparables graph is block-diagonal by sector. At 5,000 bonds the build takes 0.40 s instead of 8.8 s / 1.3 GB for a dense build, and a rating action rebuilds one sector in 45 ms.</li>
-</ul>
-
-<h2>6. Code and engineering</h2>
-<p>Python 3.12, numpy, scipy, scikit-learn, FastAPI. About 3,400 lines of source and 600 lines of tests. Each layer is one file, readable in this order:</p>
-<table>
-<tr><th>Module</th><th>Responsibility</th></tr>
-<tr><td><code>domain.py</code></td><td>Ratings, sectors, seniority, calibration buckets</td></tr>
-<tr><td><code>conventions.py</code></td><td>Day counts, schedules, price ↔ yield (exact QuantLib parity)</td></tr>
-<tr><td><code>curve.py</code></td><td>Daily Nelson-Siegel G-sec curve</td></tr>
-<tr><td><code>data.py</code></td><td>CSV inputs to <code>MarketData</code>, with validation and a load report of dropped rows</td></tr>
-<tr><td><code>simulate.py</code></td><td>Synthetic market with known true values</td></tr>
-<tr><td><code>base_model.py</code>, <code>isotonic.py</code></td><td>Layer 1: Huber matrix grid, monotone in rating</td></tr>
-<tr><td><code>state.py</code></td><td>Layers 0 and 2: robust print update, market factor</td></tr>
-<tr><td><code>graph.py</code></td><td>Layer 3: sector-blocked comparable graph, message passing, n_eff</td></tr>
-<tr><td><code>residual_model.py</code></td><td>Layer 4: monotone gradient-boosting correction</td></tr>
-<tr><td><code>uncertainty.py</code>, <code>conformal.py</code></td><td>Layer 5: variance model; weighted Mondrian adaptive conformal</td></tr>
-<tr><td><code>arbitrage.py</code></td><td>Layer 6: credit-curve no-arbitrage projection</td></tr>
-<tr><td><code>engine.py</code></td><td>Composition and the daily loop (same code in backtest and live), credit events, fitting</td></tr>
-<tr><td><code>backtest.py</code>, <code>evaluate.py</code></td><td>Walk-forward replay; scoring on identical rows for every model</td></tr>
-<tr><td><code>baselines.py</code>, <code>compare/</code></td><td>Matrix and last-trade baselines; MAPIE and QuantLib comparisons</td></tr>
-<tr><td><code>valuation.py</code>, <code>voi.py</code></td><td>Explainable valuation card; value of information</td></tr>
-<tr><td><code>api.py</code>, <code>report.py</code>, <code>explainer.py</code></td><td>HTTP API; HTML report; interactive newcomer explainer</td></tr>
-<tr><td><code>config.py</code></td><td>Every hyper-parameter with a one-line meaning; frozen, never tuned on test data</td></tr>
+<tr><td>seed 2027, 2.5&#215; shock, more typos (new)</td><td class="n">0.910</td><td class="n">0.912</td><td class="n">17.0 / 26.7 / 42.4</td><td class="n">162 / 217</td></tr>
+<tr><td>seed 314, very thin, more downgrades (new)</td><td class="n">0.905</td><td class="n">0.902</td><td class="n">22.6 / 30.8 / 46.1</td><td class="n">169 / 317</td></tr>
+<tr><td>seed 58, earlier rate shock (new)</td><td class="n">0.910</td><td class="n">0.910</td><td class="n">16.1 / 20.9 / 33.2</td><td class="n">168 / 198</td></tr>
 </table>
 
-<h3>Running it</h3>
-<pre>make run          # docker build + run: generate data, fit, walk-forward backtest, compare, report
-make test         # 66 unit / invariant / API tests
-make robustness   # 8 out-of-sample markets
-make serve        # HTTP API on :8000: / (explainer), /bonds/{id}, /voi,
-                  #   POST /trades, POST /rating-actions</pre>
-<p>Outputs: <code>explainer.html</code> (interactive page for newcomers), <code>report.html</code>, <code>metrics.json</code> (every number in this document), <code>valuations_latest.csv</code>, <code>engine.pkl</code>.</p>
-<p><b>Reproducibility:</b> pinned base image <code>python:3.12.8-slim-bookworm</code>; every dependency, transitive ones included, pinned with hashes and installed with <code>pip install --require-hashes</code>; fixed seeds, no early stopping and a deterministic curve fit give bitwise-identical reruns.</p>
+<div class="box pink"><b>A bug we found and fixed.</b> On one test market (seed 23) the ranges caught the right share of trades but were far too wide for two days after the shock, about 50,000 bps in one rating group. The cause was a single typo trade. The engine had rightly rejected it but still kept it in its memory of past errors, and when the shock pushed the engine to its widest setting, that one typo decided the width. The engine now ignores the most extreme 1% of past errors at that point. The score on that market fell from 376 to 160. Because this market helped us find the bug, we added three brand-new markets to test the fix fairly, marked &quot;new&quot; above, and the engine won on all of them.</div>
 
-<h3>Invariants, each with an automated test</h3>
-<table>
-<tr><th>Invariant</th><th>How it is guaranteed</th></tr>
-<tr><td>90% ranges cover about 90% out of sample, per rating bucket, through regime shifts</td><td>Weighted Mondrian conformal + ACI</td></tr>
-<tr><td>Zero published credit-curve arbitrage across tenor and seniority</td><td>PAV projection + seniority lift</td></tr>
-<tr><td>A range never narrows as a bond gets staler</td><td>Variance terms monotone in age by construction</td></tr>
-<tr><td>Losing comparables raises epistemic, not aleatoric, uncertainty</td><td>κ² / (prior + n_eff)</td></tr>
-<tr><td>One bad print moves any fair value by at most 2·k·σ + 2·η·c</td><td>Huber clip, η ≤ 1, convex weights, non-expansive PAV</td></tr>
-<tr><td>A downgrade never raises a linked price and never narrows the issuer's range</td><td>Post-projection floor + variance top-up</td></tr>
-<tr><td>Matrix and ML layers are monotone in rating</td><td>PAV grid + monotone constraint</td></tr>
-<tr><td>The attribution waterfall sums exactly to the published yield</td><td>Additive construction</td></tr>
-<tr><td>Price, yield and accrued match QuantLib to 1e-12</td><td>Street-convention mathematics</td></tr>
-<tr><td>Duplicate or garbage prints change nothing; replay is idempotent</td><td>Trade-id set, solver guards</td></tr>
-<tr><td>Bitwise determinism</td><td>Fixed seeds, deterministic fits</td></tr>
-</table>
-
-<h2>7. What this offers Yubi</h2>
+<h2>5. The code</h2>
+<p>Python 3.12 with numpy, scipy, scikit-learn and FastAPI. About 3,400 lines of code and 600 lines of tests, with one file per step.</p>
+<pre>make run          # build and run everything, then write the results to output/
+make test         # 66 tests
+make robustness   # rerun on the 8 unseen markets
+make serve        # web API on port 8000</pre>
+<p>Every package is pinned to an exact version and checked by hash, the base image is pinned, and a rerun gives exactly the same numbers.</p>
+<h3>Promises, each backed by a test</h3>
 <ul>
-<li><b>Defensible marks for retail.</b> A calibrated range, not a bare number, for every listed bond; BVAL and the Indian valuation agencies do not provide one.</li>
-<li><b>Pricing that creates liquidity.</b> Value-of-information ranking tells the marketplace which RFQ cuts the most uncertainty across the book.</li>
-<li><b>Manipulation resistance with a proof</b>, which matters in thin Indian markets.</li>
-<li><b>Credit events handled with guarantees:</b> immediate repricing, sympathy moves for peers, never a price rise on bad news.</li>
-<li><b>Explanations a newcomer can follow:</b> a waterfall, a badge, and "market noise vs data gap" in one sentence.</li>
+<li>About 9 in 10 trades land inside the 90% range, in every rating group, through the shock.</li>
+<li>No published price contradicts another price from the same issuer.</li>
+<li>A range never shrinks as a bond goes longer without trading.</li>
+<li>One bad trade can move any price by only a limited amount.</li>
+<li>A downgrade never raises a related price or narrows the issuer&#39;s range.</li>
+<li>The yield breakdown adds up exactly to the published yield.</li>
+<li>The bond maths matches QuantLib, the standard reference library, to 12 decimal places.</li>
+<li>Duplicate or garbage trades change nothing.</li>
+<li>The same inputs always give the same outputs.</li>
 </ul>
 
-<h2>8. Limitations and next steps</h2>
+<h2>6. What this offers Yubi</h2>
 <ul>
-<li>Validated on synthetic data with known truth. Next: run on real NSE/BSE trade reports, judging calibration against subsequent trades.</li>
-<li>ACI uses one fixed step size. A multi-step-size variant (DtACI, Gibbs &amp; Cand&egrave;s 2022) could widen and recover faster after shocks.</li>
-<li>At 10× scale (5,000 bonds, 260k prints) the Python per-print yield solve (~31 s) and the per-issuer projection loop become the bottlenecks: vectorise or parallelise them. The API is single-process with one lock: shard by sector and replace pickled state with an event log plus snapshots.</li>
-<li>Single-factor market move per rating bucket; a sector × rating factor could help when sectors diverge.</li>
+<li>A checked range for every listed bond, which BVAL and the Indian rating agencies do not give.</li>
+<li>A list of where one quote helps most, which turns pricing into a tool for liquidity.</li>
+<li>Protection against fake trades, with a proof, which matters in thin markets.</li>
+<li>Downgrades handled at once, and never a price rise on bad news.</li>
+<li>Explanations that someone new to bonds can follow.</li>
 </ul>
-<p class="note">All numbers are from <code>output/metrics.json</code> and <code>output/robustness.json</code> produced by the pipeline (development market seed 7; out-of-sample seeds 11, 101, 23, 42, 77, 2027, 314, 58).</p>
+
+<h2>7. Limits and next steps</h2>
+<ul>
+<li>Everything is tested on simulated data. The next step is real NSE and BSE trade reports, judged against the trades that follow.</li>
+<li>The range adjusts at one fixed speed. A version that tries several speeds at once could recover faster after a shock.</li>
+<li>At 10 times the size, the per-trade yield maths and the per-issuer clean-up loop become the slow parts and should be vectorised. The web service handles one update at a time, so it should be split by sector with a proper event log.</li>
+<li>The daily market move is one number per rating group. A move per sector and rating could help when sectors drift apart.</li>
+</ul>
+<p class="note">Every number here comes from output/metrics.json and output/robustness.json, written by the pipeline.</p>
 </body></html>
